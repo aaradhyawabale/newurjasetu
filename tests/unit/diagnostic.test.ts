@@ -1,43 +1,47 @@
-import { describe, it, expect } from 'vitest';
-import { runNuGenConnectionDiagnostic } from '@/server/ai/diagnostic';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { runGeminiConnectionDiagnostic } from '@/server/ai/diagnostic';
+import { geminiProvider } from '@/server/ai/llm/gemini-provider';
 
-describe('NuGen API Connection Diagnostics', () => {
-  it('detects when API key is missing and returns KEY_NOT_CONFIGURED', async () => {
-    const originalKey = process.env.NUGEN_API_KEY;
-    delete process.env.NUGEN_API_KEY;
+describe('Gemini API Connection Diagnostics (Sanitized)', () => {
+  const originalKey = process.env.GEMINI_API_KEY;
 
-    try {
-      const diag = await runNuGenConnectionDiagnostic('');
-      expect(diag.status).toBe('KEY_NOT_CONFIGURED');
-      expect(diag.auth.keyPresent).toBe(false);
-      expect(diag.notes.some((n) => n.includes('not configured'))).toBe(true);
-    } finally {
-      if (originalKey) {
-        process.env.NUGEN_API_KEY = originalKey;
-      }
-    }
+  beforeEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it('masks API key in diagnostic output and never exposes full secret', async () => {
-    const fakeKey = 'nugen-dummy-diagnostic-test-key-0000';
-    const diag = await runNuGenConnectionDiagnostic(fakeKey);
-
-    expect(diag.auth.keyPresent).toBe(true);
-    expect(diag.auth.keyMasked).toBeDefined();
-    expect(diag.auth.keyMasked).not.toBe(fakeKey);
-    expect(diag.auth.keyMasked).toContain('...');
-    expect(diag.auth.keyMasked?.endsWith(fakeKey.slice(-4))).toBe(true);
+  afterEach(() => {
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
+    vi.restoreAllMocks();
   });
 
-  it('returns valid structured diagnostic schema', async () => {
-    const diag = await runNuGenConnectionDiagnostic();
-    expect(diag.timestamp).toBeDefined();
-    expect(diag.configuredModel).toBeDefined();
-    expect(typeof diag.dns).toBe('object');
-    expect(typeof diag.https).toBe('object');
-    expect(typeof diag.auth).toBe('object');
-    expect(typeof diag.model).toBe('object');
-    expect(typeof diag.generation).toBe('object');
-    expect(Array.isArray(diag.notes)).toBe(true);
+  it('detects when GEMINI_API_KEY is missing and returns MISSING_KEY', async () => {
+    delete process.env.GEMINI_API_KEY;
+    const diag = await runGeminiConnectionDiagnostic();
+    expect(diag.ok).toBe(false);
+    expect(diag.configured).toBe(false);
+    expect(diag.status).toBe('MISSING_KEY');
+    expect(diag.provider).toBe('gemini');
+  });
+
+  it('never leaks API key fragments, DNS IPs, or candidate model lists', async () => {
+    process.env.GEMINI_API_KEY = 'AQ.SuperSecretDiagnosticKey999999999';
+    vi.spyOn(geminiProvider, 'complete').mockResolvedValueOnce({
+      text: 'OK',
+      model: 'gemini-3.5-flash-lite',
+      fallbackUsed: true,
+      latencyMs: 320,
+      requestId: 'req-diag-1',
+    });
+
+    const diag = await runGeminiConnectionDiagnostic();
+    const serialized = JSON.stringify(diag);
+    expect(diag.ok).toBe(true);
+    expect(diag.status).toBe('CONNECTED');
+    expect(diag.model).toBe('gemini-3.5-flash-lite');
+    expect(serialized).not.toContain('SuperSecret');
+    expect(serialized).not.toContain('AQ.');
+    expect((diag as any).dns).toBeUndefined();
+    expect((diag as any).candidateModels).toBeUndefined();
   });
 });

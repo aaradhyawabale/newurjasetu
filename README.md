@@ -78,15 +78,15 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 | `NASA_POWER_API_URL` | NASA POWER solar irradiance (GHI) endpoint | `https://power.larc.nasa.gov/api/temporal/climatology/point` |
 | `GEO_USER_AGENT` | User-Agent header for OSM API compliance | Required descriptive contact string |
 
-### NuGen AI Integration
-UrjaSetu uses NuGen AI (`meta-llama/Llama-3.2-3B-Instruct`) for spatial decision intelligence. Configure credentials in `.env.local`:
+### Google Gemini AI Integration
+UrjaSetu uses Google Gemini (`gemini-3.5-flash-lite` default primary verified live, `gemini-3.8-flash` optional fallback/override via `@google/genai` Interactions API with stateless `store: false`) for spatial decision intelligence and Climate Copilot. Configure credentials server-side in `.env.local` (never committed):
 ```bash
-NUGEN_API_KEY="nugen-your-api-key"
-NUGEN_BASE_URL="https://api.nugen.in/api/v3"
-NUGEN_MODEL="meta-llama/Llama-3.2-3B-Instruct"
-LLM_PROVIDER="nugen"
+GEMINI_API_KEY="your-gemini-api-key"
+GEMINI_MODEL="gemini-3.5-flash-lite"
+GEMINI_FALLBACK_MODEL="gemini-3.8-flash"
+GEMINI_DAILY_REQUEST_LIMIT="500"
 ```
-If credentials are absent, UrjaSetu automatically falls back to its deterministic local GIS engine.
+If credentials are absent or Gemini is unavailable, UrjaSetu explicitly falls back to its built-in deterministic offline assistant with an unmistakable offline badge.
 
 ---
 

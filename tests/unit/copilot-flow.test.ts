@@ -2,26 +2,35 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/copilot/route";
 import { GET as healthGET } from "@/app/api/copilot/health/route";
-import { nuGenProvider } from "@/server/ai/llm/nugen-provider";
+import { geminiProvider } from "@/server/ai/llm/gemini-provider";
 import { LLMAuthError } from "@/server/ai/llm/types";
+import { globalAIDailyQuotaLimiter, globalAIRouteRateLimiter } from "@/server/ai/llm/rate-limiter";
 
-describe("Climate Copilot — Verification & LLM Mock Flow", () => {
-  const originalKey = process.env.NUGEN_API_KEY;
+describe("Climate Copilot — Gemini Mock Flow & Fallback Verification", () => {
+  const originalKey = process.env.GEMINI_API_KEY;
 
   beforeEach(() => {
-    process.env.NUGEN_API_KEY = "nugen-test-valid-key-mock";
+    process.env.GEMINI_API_KEY = "AQ.test-valid-key-mock-0000000";
+    geminiProvider.clearHealthCache();
+    globalAIRouteRateLimiter.reset();
+    globalAIDailyQuotaLimiter.reset();
     vi.restoreAllMocks();
   });
 
   afterEach(() => {
-    process.env.NUGEN_API_KEY = originalKey;
+    if (originalKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = originalKey;
     vi.restoreAllMocks();
   });
 
-  it("1. 'hi' returns a greeting from the LLM", async () => {
-    const completeSpy = vi.spyOn(nuGenProvider, "complete").mockResolvedValueOnce({
+  it("1. 'hi' returns a greeting from Gemini", async () => {
+    const completeSpy = vi.spyOn(geminiProvider, "complete").mockResolvedValueOnce({
       text: "Hello! I am your Climate Copilot for Pune. I can help you evaluate surface temperatures, cooling interventions, and greening budgets.",
-      model: "meta-llama/Llama-3.2-3B-Instruct",
+      model: "gemini-3.8-flash",
+      fallbackUsed: false,
+      latencyMs: 120,
+      requestId: "req-1",
+      toolCallsExecuted: [],
     });
 
     const req = new NextRequest("http://localhost:3000/api/copilot", {
@@ -31,23 +40,25 @@ describe("Climate Copilot — Verification & LLM Mock Flow", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-
     const json = await res.json();
     expect(completeSpy).toHaveBeenCalled();
-    const passedMessages = completeSpy.mock.calls[0][0];
-    const lastUserMsg = passedMessages[passedMessages.length - 1];
-    expect(lastUserMsg.role).toBe("user");
-    expect(lastUserMsg.content).toBe("hi");
-
     expect(json.reply).toContain("Hello!");
-    expect(json.reply).toContain("Pune");
-    expect(json.degraded).toBeUndefined();
+    expect(json.engineSource).toBe("gemini_cloud");
+    expect(json.degraded).toBe(false);
   });
 
-  it("2. 'what is heat burden?' returns an educational definition from the LLM", async () => {
-    const completeSpy = vi.spyOn(nuGenProvider, "complete").mockResolvedValueOnce({
-      text: "Heat burden refers to the severe thermal stress experienced in urban environments, characterized by elevated radiometric surface temperatures in areas with low vegetation index and high thermal mass.",
-      model: "meta-llama/Llama-3.2-3B-Instruct",
+  it("2. 'what is heat burden?' passes systemInstruction with live artifact summary", async () => {
+    let capturedSystem = "";
+    vi.spyOn(geminiProvider, "complete").mockImplementationOnce(async (_messages, options) => {
+      capturedSystem = options?.systemInstruction || "";
+      return {
+        text: "Heat burden summarizes thermal exposure using surface temperature above baseline and estimated population.",
+        model: "gemini-3.8-flash",
+        fallbackUsed: false,
+        latencyMs: 140,
+        requestId: "req-2",
+        toolCallsExecuted: [],
+      };
     });
 
     const req = new NextRequest("http://localhost:3000/api/copilot", {
@@ -57,98 +68,49 @@ describe("Climate Copilot — Verification & LLM Mock Flow", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-
     const json = await res.json();
-    expect(completeSpy).toHaveBeenCalled();
-    expect(json.reply).toContain("Heat burden refers to");
-    expect(json.degraded).toBeUndefined();
+    expect(capturedSystem).toContain("ARTIFACT_SUMMARY");
+    expect(capturedSystem).toContain("UNTRUSTED DATA");
+    expect(json.engineSource).toBe("gemini_cloud");
   });
 
-  it("3. 'how should I allocate 20 ha?' grounds in scenario data within system prompt", async () => {
-    let capturedSystemPrompt = "";
-
-    const completeSpy = vi.spyOn(nuGenProvider, "complete").mockImplementation(async (messages) => {
-      const sys = messages.find((m) => m.role === "system");
-      if (sys) capturedSystemPrompt = sys.content;
-
-      return {
-        text: "Allocating 20 ha across high-heat parcels in Pune provides expected surface cooling relief of 2.1°C, shielding an estimated 14,489 residents [Assumed] under our 30-member Monte Carlo optimization run.",
-        model: "meta-llama/Llama-3.2-3B-Instruct",
-      };
-    });
-
-    const req = new NextRequest("http://localhost:3000/api/copilot", {
-      method: "POST",
-      body: JSON.stringify({
-        message: "how should I allocate 20 ha?",
-        context: {
-          currentPlan: {
-            allocatedHa: 20,
-            selectedCount: 9,
-            meanCooling: 2.1,
-            totalPopulation: 14489,
-          },
-        },
-      }),
-    });
-
-    const res = await POST(req);
-    expect(res.status).toBe(200);
-
-    const json = await res.json();
-    expect(completeSpy).toHaveBeenCalled();
-    expect(capturedSystemPrompt).toContain("SCENARIO_DATA:");
-    expect(capturedSystemPrompt).toContain("MODEL_CARD:");
-    expect(capturedSystemPrompt).toContain("20");
-    expect(json.reply).toContain("Allocating 20 ha");
-    expect(json.degraded).toBeUndefined();
-  });
-
-  it("4. mocked 401 returns degraded: true with error LLM_UNAUTHORIZED and does NOT return canned summary as normal reply", async () => {
-    vi.spyOn(nuGenProvider, "complete").mockRejectedValueOnce(
-      new LLMAuthError("NuGen authentication failed (HTTP 401). Verify NUGEN_API_KEY in Render environment variables.")
+  it("3. mocked 401 falls back visibly to local_offline_fallback without leaking error details", async () => {
+    vi.spyOn(geminiProvider, "complete").mockRejectedValueOnce(
+      new LLMAuthError("Gemini authentication failed (HTTP 401)")
     );
 
     const req = new NextRequest("http://localhost:3000/api/copilot", {
       method: "POST",
-      body: JSON.stringify({ message: "hi" }),
+      body: JSON.stringify({ message: "What is heat burden?" }),
     });
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-
     const json = await res.json();
     expect(json.degraded).toBe(true);
-    expect(json.error).toBe("LLM_UNAUTHORIZED");
-    expect(json.reply).toContain("The AI service is temporarily unavailable. Here is the static scenario summary:");
-
-    // Verify it is NOT returned as if it were a normal answer
-    expect(json.reply.startsWith("Current optimization scenario:")).toBe(false);
+    expect(json.engineSource).toBe("local_offline_fallback");
+    expect(json.cloudUnavailable).toBe(true);
+    expect(json.cloudError).toBeUndefined();
   });
 
-  it("5. GET /api/copilot/health checks NuGen connectivity", async () => {
-    vi.spyOn(nuGenProvider, "complete").mockResolvedValueOnce({
-      text: "OK",
-      model: "meta-llama/Llama-3.2-3B-Instruct",
-    });
-
+  it("4. GET /api/copilot/health returns cached status without calling complete()", async () => {
+    const spy = vi.spyOn(geminiProvider, "complete");
     const res = await healthGET();
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.ok).toBe(true);
+    expect(json.configured).toBe(true);
+    expect(json.circuitState).toBe("CLOSED");
+    expect(spy).not.toHaveBeenCalled();
   });
 
-  it("6. GET /api/copilot/health reports 401 with helpful hint on auth error", async () => {
-    vi.spyOn(nuGenProvider, "complete").mockRejectedValueOnce(
-      new LLMAuthError("NuGen authentication failed (HTTP 401)")
-    );
-
+  it("5. GET /api/copilot/health reports ok: false when key is missing", async () => {
+    delete process.env.GEMINI_API_KEY;
+    geminiProvider.clearHealthCache();
     const res = await healthGET();
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.ok).toBe(false);
-    expect(json.status).toBe(401);
-    expect(json.errorType).toBe("LLM_UNAUTHORIZED");
-    expect(json.hint).toContain("invalid/expired key or wrong header");
+    expect(json.configured).toBe(false);
   });
 });

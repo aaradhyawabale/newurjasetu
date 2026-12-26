@@ -21,7 +21,7 @@ import {
 } from "@/server/ai/advisor";
 import { AnalysisReportResult } from "@/server/analysis-engine/engine";
 
-describe("NuGen AI Advisor — Schema Validation & Provenance", () => {
+describe("Google Gemini AI Advisor — Schema Validation & Provenance", () => {
   const validMockInsights: AiPlanningInsights = {
     executiveSummary:
       "Site exhibits strong arterial road connectivity with low terrain slope, making it suitable for civic development subject to drainage approvals.",
@@ -100,7 +100,7 @@ describe("NuGen AI Advisor — Schema Validation & Provenance", () => {
       "Indicative screening only; not a substitute for physical survey.",
     ],
     meta: {
-      modelUsed: "meta-llama/Llama-3.2-3B-Instruct",
+      modelUsed: "gemini-3.8-flash",
       generatedAt: "2026-10-19T10:00:00.000Z",
       disclaimer: "Indicative decision support only.",
     },
@@ -183,7 +183,7 @@ describe("NuGen AI Advisor — Schema Validation & Provenance", () => {
   });
 });
 
-describe("NuGen AI Advisor — Configuration & Environment Handling", () => {
+describe("Google Gemini AI Advisor — Configuration & Environment Handling", () => {
   const originalEnv = process.env;
 
   beforeEach(() => {
@@ -194,29 +194,32 @@ describe("NuGen AI Advisor — Configuration & Environment Handling", () => {
     process.env = originalEnv;
   });
 
-  it("detects when NUGEN_API_KEY is missing or empty", () => {
-    delete process.env.NUGEN_API_KEY;
+  it("detects when GEMINI_API_KEY is missing or empty", () => {
+    delete process.env.GEMINI_API_KEY;
     expect(isAIConfigured()).toBe(false);
 
-    process.env.NUGEN_API_KEY = "   ";
+    process.env.GEMINI_API_KEY = "   ";
     expect(isAIConfigured()).toBe(false);
   });
 
-  it("detects when NUGEN_API_KEY is configured", () => {
-    process.env.NUGEN_API_KEY = "test_key_12345";
+  it("detects when GEMINI_API_KEY is configured", () => {
+    process.env.GEMINI_API_KEY = "AQ.test_key_12345";
     expect(isAIConfigured()).toBe(true);
   });
 
-  it("respects NUGEN_MODEL or defaults to meta-llama/Llama-3.2-3B-Instruct", () => {
-    delete process.env.NUGEN_MODEL;
-    expect(getAIModel()).toBe("meta-llama/Llama-3.2-3B-Instruct");
+  it("respects allow-listed GEMINI_MODEL or defaults to gemini-3.5-flash-lite", () => {
+    delete process.env.GEMINI_MODEL;
+    expect(getAIModel()).toBe("gemini-3.5-flash-lite");
 
-    process.env.NUGEN_MODEL = "Qwen/Qwen2.5-7B-Instruct";
-    expect(getAIModel()).toBe("Qwen/Qwen2.5-7B-Instruct");
+    process.env.GEMINI_MODEL = "gemini-3.8-flash";
+    expect(getAIModel()).toBe("gemini-3.8-flash");
+
+    process.env.GEMINI_MODEL = "unlisted-model-xyz";
+    expect(getAIModel()).toBe("gemini-3.5-flash-lite");
   });
 });
 
-describe("NuGen AI Advisor — Error Handling & Deterministic Integrity", () => {
+describe("Google Gemini AI Advisor — Error Handling & Deterministic Integrity", () => {
   const originalEnv = process.env;
 
   const mockReport: AnalysisReportResult = {
@@ -289,7 +292,7 @@ describe("NuGen AI Advisor — Error Handling & Deterministic Integrity", () => 
   });
 
   it("throws KEY_NOT_CONFIGURED error without calling SDK when key is absent", async () => {
-    delete process.env.NUGEN_API_KEY;
+    delete process.env.GEMINI_API_KEY;
 
     await expect(generatePlanningInsights(mockReport)).rejects.toThrow(
       AIAdvisorError
@@ -305,7 +308,7 @@ describe("NuGen AI Advisor — Error Handling & Deterministic Integrity", () => 
   });
 
   it("never mutates the input report's deterministic score or validation results", async () => {
-    delete process.env.NUGEN_API_KEY;
+    delete process.env.GEMINI_API_KEY;
 
     const originalScore = mockReport.overall.score;
     const originalBand = mockReport.overall.band;
@@ -323,7 +326,7 @@ describe("NuGen AI Advisor — Error Handling & Deterministic Integrity", () => 
   });
 });
 
-describe("NuGen Copilot — Grounded Planning Assistant", () => {
+describe("Google Gemini Copilot — Grounded Planning Assistant", () => {
   const originalEnv = { ...process.env };
 
   beforeEach(() => {
@@ -335,8 +338,8 @@ describe("NuGen Copilot — Grounded Planning Assistant", () => {
     vi.restoreAllMocks();
   });
 
-  it("throws KEY_NOT_CONFIGURED when NUGEN_API_KEY is missing", async () => {
-    delete process.env.NUGEN_API_KEY;
+  it("throws KEY_NOT_CONFIGURED when GEMINI_API_KEY is missing", async () => {
+    delete process.env.GEMINI_API_KEY;
 
     await expect(
       generateCopilotResponse("Is this hospital location suitable?", {
@@ -608,11 +611,12 @@ describe("NuGen Copilot — Grounded Planning Assistant", () => {
       expect(result.reply).toContain("Orientation / Bearing");
     });
 
-    it("sanitizeErrorMessage redacts NUGEN_API_KEY and query parameters safely", () => {
-      process.env.NUGEN_API_KEY = "nugen-secret-key-999";
-      const err = new Error("Failed connecting to https://api.nugen.in/api/v3/inference/chat/completions?key=nugen-secret-key-999 Bearer nugen-secret-key-999");
+    it("sanitizeErrorMessage redacts GEMINI_API_KEY and bearer tokens safely", () => {
+      process.env.GEMINI_API_KEY = "AQ.secret-test-key-999999";
+      const err = new Error("Failed request with key AQ.secret-test-key-999999 Bearer tok.abc.def");
       const sanitized = sanitizeErrorMessage(err);
-      expect(sanitized).not.toContain("nugen-secret-key-999");
+      expect(sanitized).not.toContain("secret-test-key-999999");
+      expect(sanitized).not.toContain("tok.abc.def");
       expect(sanitized).toContain("[REDACTED");
     });
 
@@ -650,7 +654,7 @@ describe("NuGen Copilot — Grounded Planning Assistant", () => {
 
       const result = generateLocalCopilotResponse("Check road collision", mockContext);
       expect(result.modelUsed).toBe("local-gis-rules-engine");
-      expect(result.engineSource).toBe("local_gis_engine");
+      expect(result.engineSource).toBe("local_offline_fallback");
       expect(result.statutoryStatus).toBe("PARTIAL_OSM_CENTERLINE_CLEARANCE");
       expect(result.deterministicMetrics?.nearestRoadDistanceM).toBe(18);
       expect(result.deterministicMetrics?.roadGeometryType).toContain("1D LineString (Centerline)");

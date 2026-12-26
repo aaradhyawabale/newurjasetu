@@ -1,56 +1,64 @@
 /**
- * Simple Circuit Breaker for Upstream LLM Calls
+ * Circuit Breaker for Upstream Gemini API Calls
+ * Enforces single in-flight probe during HALF_OPEN state.
  *
  * @license Apache-2.0
  */
 
 export interface CircuitBreakerOptions {
-  failureThreshold?: number;   // Number of consecutive failures before opening (default: 5)
-  cooldownPeriodMs?: number;   // Time to stay open in ms before half-open probe (default: 30,000)
+  failureThreshold?: number;
+  cooldownPeriodMs?: number;
 }
 
-export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
+export type CircuitState = "CLOSED" | "OPEN" | "HALF_OPEN";
 
 export class CircuitBreaker {
-  private state: CircuitState = 'CLOSED';
+  private state: CircuitState = "CLOSED";
   private consecutiveFailures = 0;
   private lastFailureTime = 0;
+  private halfOpenInFlight = false;
   private readonly failureThreshold: number;
   private readonly cooldownPeriodMs: number;
 
   constructor(options: CircuitBreakerOptions = {}) {
     this.failureThreshold = options.failureThreshold ?? 5;
-    this.cooldownPeriodMs = options.cooldownPeriodMs ?? 30000;
+    this.cooldownPeriodMs = options.cooldownPeriodMs ?? 30_000;
   }
 
   public canExecute(): boolean {
-    if (this.state === 'CLOSED') {
+    if (this.state === "CLOSED") {
       return true;
     }
 
-    if (this.state === 'OPEN') {
-      const now = Date.now();
-      if (now - this.lastFailureTime >= this.cooldownPeriodMs) {
-        this.state = 'HALF_OPEN';
+    if (this.state === "OPEN") {
+      if (Date.now() - this.lastFailureTime >= this.cooldownPeriodMs) {
+        this.state = "HALF_OPEN";
+        this.halfOpenInFlight = true;
         return true;
       }
       return false;
     }
 
-    // HALF_OPEN allows single test request
+    // HALF_OPEN: permit strictly one concurrent probe request
+    if (this.halfOpenInFlight) {
+      return false;
+    }
+    this.halfOpenInFlight = true;
     return true;
   }
 
   public recordSuccess(): void {
     this.consecutiveFailures = 0;
-    this.state = 'CLOSED';
+    this.halfOpenInFlight = false;
+    this.state = "CLOSED";
   }
 
   public recordFailure(): void {
     this.consecutiveFailures++;
     this.lastFailureTime = Date.now();
-    if (this.consecutiveFailures >= this.failureThreshold || this.state === 'HALF_OPEN') {
-      this.state = 'OPEN';
+    this.halfOpenInFlight = false;
+    if (this.consecutiveFailures >= this.failureThreshold || this.state === "HALF_OPEN") {
+      this.state = "OPEN";
     }
   }
 
@@ -59,9 +67,10 @@ export class CircuitBreaker {
   }
 
   public reset(): void {
-    this.state = 'CLOSED';
+    this.state = "CLOSED";
     this.consecutiveFailures = 0;
     this.lastFailureTime = 0;
+    this.halfOpenInFlight = false;
   }
 }
 

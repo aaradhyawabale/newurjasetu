@@ -15,9 +15,6 @@ import {
   ShieldAlert,
   Layers,
   ArrowRight,
-  Key,
-  ChevronDown,
-  ChevronUp,
   Compass,
   RotateCw,
   Maximize2,
@@ -34,9 +31,9 @@ import { isDemoMode } from "@/api/client";
 
 interface ExtendedChatMessage extends CopilotChatMessage {
   modelUsed?: string;
-  engineSource?: "nugen_cloud" | "local_gis_engine";
+  engineSource?: "gemini_cloud" | "local_offline_fallback";
+  degraded?: boolean;
   cloudUnavailable?: boolean;
-  cloudError?: string;
   statutoryStatus?: string;
   proposedAdjustment?: CopilotAdjustment | null;
   applied?: boolean;
@@ -65,17 +62,19 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // NuGen configuration & connection diagnostic state
+  // Google Gemini cached health status (read-only; keys configured via server env)
   const [isConfigured, setIsConfigured] = useState<boolean | null>(null);
-  const [configuredModel, setConfiguredModel] = useState<string>("meta-llama/Llama-3.2-3B-Instruct");
+  const [configuredModel, setConfiguredModel] = useState<string>("gemini-3.5-flash-lite");
   const [connectionStatus, setConnectionStatus] = useState<string | null>(null);
   const [isCheckingConnection, setIsCheckingConnection] = useState(false);
-  const [diagnosticResult, setDiagnosticResult] = useState<any | null>(null);
-  const [showKeyConfig, setShowKeyConfig] = useState(false);
-  const [apiKeyInput, setApiKeyInput] = useState("");
-  const [isSavingKey, setIsSavingKey] = useState(false);
-  const [saveKeySuccess, setSaveKeySuccess] = useState<string | null>(null);
-  const [saveKeyError, setSaveKeyError] = useState<string | null>(null);
+  const [healthSnapshot, setHealthSnapshot] = useState<{
+    ok: boolean;
+    configured: boolean;
+    model: string;
+    fallbackModel?: string | null;
+    circuitState: string;
+    cachedAt: string;
+  } | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -94,12 +93,19 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
     try {
       const res = await fetch("/api/copilot/health");
       const data = await res.json();
-      if (data && data.success && data.data) {
-        setConnectionStatus(data.data.status);
-        setDiagnosticResult(data.data);
-        if (data.data.configuredModel) {
-          setConfiguredModel(data.data.configuredModel);
-        }
+      if (data && typeof data.ok === "boolean") {
+        setHealthSnapshot(data);
+        setIsConfigured(Boolean(data.configured));
+        if (data.model) setConfiguredModel(data.model);
+        setConnectionStatus(
+          data.ok
+            ? "HEALTHY"
+            : data.configured
+            ? `CIRCUIT_${data.circuitState || "OPEN"}`
+            : "NOT_CONFIGURED"
+        );
+      } else {
+        setConnectionStatus("UNAVAILABLE");
       }
     } catch {
       setConnectionStatus("NETWORK_UNREACHABLE");
@@ -108,15 +114,16 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
     }
   };
 
-  // Check NuGen status when drawer opens
+  // Check Gemini status when drawer opens (cached zero-quota read)
   useEffect(() => {
     if (isOpen) {
       fetch("/api/copilot")
         .then((r) => r.json())
-        .then((data) => {
-          if (data && typeof data.configured === "boolean") {
-            setIsConfigured(data.configured);
-            if (data.model) setConfiguredModel(data.model);
+        .then((json) => {
+          const payload = json?.data ?? json;
+          if (payload && typeof payload.configured === "boolean") {
+            setIsConfigured(payload.configured);
+            if (payload.model) setConfiguredModel(payload.model);
           }
         })
         .catch(() => {});
@@ -172,60 +179,22 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
           prompt: "Which Pune wards face the highest heat burden and need immediate greening intervention?",
         },
         {
-          label: "Green Canopy Loss (2019–2026)",
-          prompt: "Summarize the top wards experiencing severe vegetation loss between 2019 and 2026.",
+          label: "Vegetation Loss Watch (2019–2026)",
+          prompt: "Summarize the top wards experiencing severe vegetation index loss between 2019 and 2026, noting synthetic data status.",
         },
         {
           label: "LST vs Air Temp Caveat",
           prompt: "Explain the scientific difference between Landsat 9 Land Surface Temperature and ambient 2m air temperature for municipal reports.",
         },
         {
-          label: "Canopy Target Strategy",
-          prompt: "What target canopy NDVI should we set for urban cooling in dense core areas vs peri-urban sectors?",
+          label: "Vegetation Target Strategy",
+          prompt: "What target vegetation index (NDVI) should we set for urban cooling in dense core areas vs peri-urban sectors?",
         },
         {
           label: "How to Site EV / Civic Assets",
           prompt: "Guide me on how to site an EV charging station or civic facility in Pune using the Siting Studio.",
         },
       ];
-
-  const handleSaveKey = async () => {
-    const key = apiKeyInput.trim();
-    if (!key) return;
-
-    setIsSavingKey(true);
-    setSaveKeyError(null);
-    setSaveKeySuccess(null);
-
-    try {
-      const res = await fetch("/api/copilot/configure", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          apiKey: key,
-          model: configuredModel || "meta-llama/Llama-3.2-3B-Instruct",
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.message || data.error?.message || "Failed to configure key");
-      }
-
-      setIsConfigured(true);
-      setSaveKeySuccess("NuGen API Key activated and saved to your laptop (.env.local)!");
-      setApiKeyInput("");
-      setTimeout(() => {
-        setShowKeyConfig(false);
-        setSaveKeySuccess(null);
-      }, 2500);
-    } catch (err: unknown) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      setSaveKeyError(errMsg);
-    } finally {
-      setIsSavingKey(false);
-    }
-  };
 
   const handleSendMessage = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
@@ -248,22 +217,25 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
         body: JSON.stringify({
           message: text,
           context,
-          history: messages,
-          fallbackToLocal: true, // Always fallback to local GIS rules engine so copilot NEVER breaks
+          history: messages
+            .filter((m) => m.role === "user" || m.role === "assistant")
+            .slice(-10)
+            .map((m) => ({ role: m.role, content: m.content })),
         }),
       });
 
-      const data = await res.json();
+      const json = await res.json();
       if (!res.ok) {
         const errMsg =
-          data.message ||
-          data.error?.message ||
-          (typeof data.error === "string" ? data.error : null) ||
+          json.message ||
+          json.error?.message ||
+          (typeof json.error === "string" ? json.error : null) ||
           "Failed to get Copilot response";
         throw new Error(errMsg);
       }
 
-      const adjustment = data.proposedAdjustment as CopilotAdjustment | null | undefined;
+      const payload = json?.data ?? json;
+      const adjustment = payload.proposedAdjustment as CopilotAdjustment | null | undefined;
       let applied = false;
       if (adjustment && onApplyAdjustment) {
         if (adjustment.autoApply) {
@@ -280,12 +252,13 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
         ...newMessages,
         {
           role: "assistant",
-          content: data.reply,
-          modelUsed: data.modelUsed,
-          engineSource: data.engineSource,
-          cloudUnavailable: data.cloudUnavailable,
-          cloudError: data.cloudError,
-          statutoryStatus: data.statutoryStatus,
+          content: payload.reply,
+          modelUsed: payload.modelUsed,
+          engineSource:
+            payload.engineSource === "gemini_cloud" ? "gemini_cloud" : "local_offline_fallback",
+          degraded: Boolean(payload.degraded),
+          cloudUnavailable: Boolean(payload.cloudUnavailable),
+          statutoryStatus: payload.statutoryStatus,
           proposedAdjustment: adjustment || null,
           applied,
         },
@@ -427,117 +400,44 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
                 onClick={checkConnection}
                 disabled={isCheckingConnection}
                 className="px-2 py-0.5 rounded text-[11px] font-mono bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 flex items-center gap-1 transition-colors"
-                title="Verify live DNS, HTTPS, and NuGen generation connectivity"
+                title="Check cached Google Gemini status (does not consume quota)"
               >
                 {isCheckingConnection ? (
                   <Loader2 className="w-2.5 h-2.5 animate-spin text-purple-600" />
                 ) : (
                   <Sparkles className="w-2.5 h-2.5 text-purple-600" />
                 )}
-                <span>{isCheckingConnection ? "Checking..." : "Test Connection"}</span>
+                <span>{isCheckingConnection ? "Checking..." : "Check Status"}</span>
               </button>
               {connectionStatus && (
                 <span
                   className={`px-1.5 py-0.5 rounded text-[11px] font-mono border font-semibold ${
-                    connectionStatus === "CONNECTED"
+                    connectionStatus === "HEALTHY"
                       ? "bg-emerald-50 text-emerald-800 border-emerald-300"
                       : "bg-amber-50 text-amber-900 border-amber-300"
                   }`}
                 >
-                  {connectionStatus === "CONNECTED" ? "CONNECTED" : connectionStatus}
+                  {connectionStatus}
                 </span>
               )}
-              <button
-                type="button"
-                onClick={() => setShowKeyConfig(!showKeyConfig)}
-                className="text-[11px] font-medium text-purple-700 hover:text-purple-900 underline flex items-center gap-0.5 ml-1"
-              >
-                <Key className="w-2.5 h-2.5" />
-                <span>{isConfigured ? "Config" : "Add Key"}</span>
-                {showKeyConfig ? (
-                  <ChevronUp className="w-2.5 h-2.5" />
-                ) : (
-                  <ChevronDown className="w-2.5 h-2.5" />
-                )}
-              </button>
             </div>
           </div>
 
-          {/* Diagnostic Details Banner when available */}
-          {diagnosticResult && (
+          {/* Cached Status Summary when checked */}
+          {healthSnapshot && (
             <div className="p-2 bg-stone-100/90 rounded border border-stone-300 text-[11px] font-mono flex flex-col gap-1">
               <div className="flex items-center justify-between text-stone-700 font-bold">
-                <span>NuGen API Runtime Diagnostic:</span>
-                <span className={diagnosticResult.status === "CONNECTED" ? "text-emerald-700" : "text-amber-700"}>
-                  {diagnosticResult.status}
+                <span>Google Gemini Status (Cached):</span>
+                <span className={healthSnapshot.ok ? "text-emerald-700" : "text-amber-700"}>
+                  {healthSnapshot.ok ? "READY" : "DEGRADED"}
                 </span>
               </div>
               <div className="text-stone-600 text-[11px] space-y-0.5">
-                <div>• DNS: {diagnosticResult.dns?.resolved ? "Resolved (api.nugen.in)" : "Failed"}</div>
-                <div>• HTTPS (Port 443): {diagnosticResult.https?.reachable ? `Reachable (HTTP ${diagnosticResult.https.statusCode})` : "Blocked / Unreachable"}</div>
-                <div>• Key Auth: {diagnosticResult.auth?.valid ? "Authorized" : diagnosticResult.auth?.error || "Pending"}</div>
-                <div>• Effective Model: {diagnosticResult.effectiveModel || configuredModel}</div>
-                {diagnosticResult.generation?.latencyMs && (
-                  <div>• Generation Latency: {diagnosticResult.generation.latencyMs}ms</div>
-                )}
+                <div>• Configured: {healthSnapshot.configured ? "Yes (server env)" : "No (GEMINI_API_KEY unset)"}</div>
+                <div>• Primary Model: {healthSnapshot.model}</div>
+                {healthSnapshot.fallbackModel && <div>• Fallback Model: {healthSnapshot.fallbackModel}</div>}
+                <div>• Circuit Breaker: {healthSnapshot.circuitState}</div>
               </div>
-            </div>
-          )}
-
-          {/* Collapsible Key Configuration Card */}
-          {showKeyConfig && (
-            <div className="p-2.5 bg-purple-50/80 rounded-lg border border-purple-200 text-xs flex flex-col gap-2 my-1">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-purple-900 flex items-center gap-1">
-                  <Key className="w-3 h-3 text-purple-700" />
-                  NuGen AI API Configuration
-                </span>
-                <a
-                  href="https://dashboard.nugen.in"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-[11px] text-purple-700 hover:underline flex items-center gap-0.5"
-                >
-                  <span>Get Key (NuGen Intelligence)</span>
-                  <ArrowRight className="w-2.5 h-2.5" />
-                </a>
-              </div>
-              <p className="text-[11px] text-purple-800 leading-normal">
-                Paste your NuGen AI API key to activate cloud conversational reasoning. (The key will be saved directly to your laptop&apos;s local <code>.env.local</code> file).
-              </p>
-              <div className="flex gap-2">
-                <input
-                  type="password"
-                  value={apiKeyInput}
-                  onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="Paste your key: nugen-..."
-                  className="flex-1 px-2.5 py-1 text-xs bg-white border border-purple-300 rounded focus:outline-none focus:ring-1 focus:ring-purple-600 font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={handleSaveKey}
-                  disabled={isSavingKey || !apiKeyInput.trim()}
-                  className="px-3 py-1 bg-purple-700 hover:bg-purple-800 text-white font-medium rounded text-xs transition-colors disabled:opacity-50 flex items-center gap-1 shrink-0"
-                >
-                  {isSavingKey ? (
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                  ) : (
-                    "Save & Connect"
-                  )}
-                </button>
-              </div>
-              {saveKeySuccess && (
-                <div className="text-[11px] text-emerald-700 font-medium flex items-center gap-1">
-                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                  <span>{saveKeySuccess}</span>
-                </div>
-              )}
-              {saveKeyError && (
-                <div className="text-[11px] text-red-700 font-medium flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3 text-red-600" />
-                  <span>{saveKeyError}</span>
-                </div>
-              )}
             </div>
           )}
 
@@ -590,7 +490,7 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
               <div className="flex items-center justify-between">
                 <span className="font-semibold text-stone-900">UrjaSetu Climate Copilot</span>
                 <span className="text-[11px] font-mono text-stone-400">
-                  {isConfigured ? "NuGen Live AI Ready" : "Local Engine Ready"}
+                  {isConfigured ? "Google Gemini Ready" : "Offline Built-In Mode"}
                 </span>
               </div>
               <p className="text-stone-700 leading-relaxed">
@@ -599,15 +499,8 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
                   : "Hello! I am your Climate Copilot. Ask me about Pune's surface temperatures, heat burden, cooling interventions, or how to allocate your greening budget."}
               </p>
               {!isConfigured && (
-                <div className="mt-1 p-2 bg-amber-50 rounded border border-amber-200 text-amber-800 text-[11px] flex items-center justify-between">
-                  <span>Running in <strong>Local GIS Planning Mode</strong>. No external API key required.</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowKeyConfig(true)}
-                    className="underline text-amber-900 font-semibold hover:text-black ml-2 shrink-0"
-                  >
-                    Enable NuGen Cloud AI
-                  </button>
+                <div className="mt-1 p-2 bg-amber-50 rounded border border-amber-200 text-amber-800 text-[11px]">
+                  <span>Running in <strong>Offline Built-In Mode</strong>. Set <code>GEMINI_API_KEY</code> in the server environment to enable Google Gemini.</span>
                 </div>
               )}
               <div className="pt-1 flex items-center gap-1.5 text-[11px] text-stone-500 font-mono">
@@ -662,24 +555,24 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
                 ) : (
                   <div>
                     {/* Engine Attribution Badge */}
-                    {msg.engineSource === "nugen_cloud" || (msg.modelUsed && !msg.modelUsed.includes("local")) ? (
+                    {msg.engineSource === "gemini_cloud" && !msg.degraded ? (
                       <div className="mb-2 pb-1.5 border-b border-purple-100 flex items-center justify-between text-[11px] font-mono text-purple-700">
                         <div className="flex items-center gap-1">
                           <Sparkles className="w-3 h-3 text-purple-600" />
-                          <span className="font-semibold">NuGen AI Live Cloud</span>
+                          <span className="font-semibold">Google Gemini</span>
                         </div>
                         <span className="bg-purple-50 text-purple-700 border border-purple-200 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium">
-                          {msg.modelUsed || "meta-llama/Llama-3.2-3B-Instruct"}
+                          {msg.modelUsed || configuredModel}
                         </span>
                       </div>
                     ) : (
                       <div className="mb-2 pb-1.5 border-b border-stone-100 flex items-center justify-between text-[11px] font-mono text-amber-800">
                         <div className="flex items-center gap-1">
                           <Info className="w-3 h-3 text-amber-600" />
-                          <span className="font-semibold">UrjaSetu Local GIS Rules Engine</span>
+                          <span className="font-semibold">Offline built-in assistant</span>
                         </div>
                         <span className="bg-amber-50 text-amber-900 border border-amber-200 px-1.5 py-0.5 rounded text-[11px] font-mono font-medium">
-                          Deterministic Mode
+                          Deterministic Fallback
                         </span>
                       </div>
                     )}
@@ -807,15 +700,6 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
               <div className="flex-1">
                 <span className="font-semibold">Copilot Advisory: </span>
                 <span>{error}</span>
-                {error.includes("NUGEN_API_KEY") && (
-                  <button
-                    type="button"
-                    onClick={() => setShowKeyConfig(true)}
-                    className="block mt-1 font-medium underline text-red-900"
-                  >
-                    Click here to enter your NuGen API key
-                  </button>
-                )}
               </div>
             </div>
           )}

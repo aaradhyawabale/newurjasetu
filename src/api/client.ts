@@ -429,16 +429,29 @@ export function getDossierUrl(id: string): string {
   return `/api/zone/${encodeURIComponent(id)}/dossier-pdf`;
 }
 
+export interface AskCopilotResponse {
+  reply: string;
+  engineSource: 'gemini_cloud' | 'local_offline_fallback';
+  degraded: boolean;
+  modelUsed?: string;
+  cloudUnavailable?: boolean;
+}
+
 export async function askCopilot(
   message: string,
-  context?: { result?: OptimizeResult; selectedCell?: Cell | null }
-): Promise<string> {
+  context?: {
+    result?: OptimizeResult;
+    selectedCell?: Cell | null;
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  }
+): Promise<AskCopilotResponse> {
   try {
     const res = await fetch('/api/copilot', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         message,
+        history: context?.history?.slice(-8),
         context: {
           currentPlan: context?.result ? {
             allocatedHa: context.result.totals.area_ha,
@@ -454,30 +467,53 @@ export async function askCopilot(
             heatExcess: context.selectedCell.heat_excess_celsius,
           } : undefined,
         },
-        fallbackToLocal: true,
       }),
     });
 
     if (res.ok) {
-      const data = await res.json();
-      if (data.data?.reply) return data.data.reply;
-      if (data.reply) return data.reply;
+      const json = await res.json();
+      const payload = json?.data ?? json;
+      if (payload?.reply) {
+        return {
+          reply: payload.reply,
+          engineSource:
+            payload.engineSource === 'gemini_cloud' ? 'gemini_cloud' : 'local_offline_fallback',
+          degraded: Boolean(payload.degraded || payload.engineSource !== 'gemini_cloud'),
+          modelUsed: payload.modelUsed,
+          cloudUnavailable: Boolean(payload.cloudUnavailable),
+        };
+      }
     }
   } catch (err) {
-    console.warn('Copilot API call failed, falling back to deterministic advice:', err);
+    console.warn('Copilot API call failed, falling back to offline summary:', err);
   }
 
-  // Structured fallback
+  // Honest offline fallback (no hardcoded stale RMSE constants)
   const totals = context?.result?.totals;
   const cell = context?.selectedCell;
 
   if (cell) {
-    return `The AI service is temporarily unavailable. Here is the static scenario summary: Zone ${cell.id} (${cell.ward}): Measured radiometric surface temperature is ${cell.lst_mean}°C with a heat excess of +${cell.heat_excess_celsius}°C above the rural baseline. Greening the ${cell.greenable_ha} ha available unbuilt ground is modelled to achieve an expected cooling effect of ${cell.cooling_mean !== null ? `+${cell.cooling_mean}°C` : 'Not available'} (model variance P10: ${cell.cooling_p10 ?? 'N/A'}°C to P90: ${cell.cooling_p90 ?? 'N/A'}°C; Spatial-CV RMSE ±0.91°C).`;
+    return {
+      reply: `Offline fallback summary — Zone ${cell.id} (${cell.ward}): Surface temperature (LST) is ${cell.lst_mean}°C [Measured] with a heat excess of +${cell.heat_excess_celsius}°C. Prototype cooling estimate for ${cell.greenable_ha} ha is ${cell.cooling_mean !== null ? `${cell.cooling_mean}°C` : 'Not available'} (P10: ${cell.cooling_p10 ?? 'N/A'}°C to P90: ${cell.cooling_p90 ?? 'N/A'}°C) [Synthetic].`,
+      engineSource: 'local_offline_fallback',
+      degraded: true,
+      cloudUnavailable: true,
+    };
   }
 
   if (totals) {
-    return `The AI service is temporarily unavailable. Here is the static scenario summary: Current optimization scenario: Allocates ${totals.area_ha} ha across ${totals.zones} parcels, directly shielding an estimated ${totals.people_covered.toLocaleString()} residents [Assumed]. Expected surface cooling relief is ${totals.cooling_mid}°C (P10: ${totals.cooling_low}°C to P90: ${totals.cooling_high}°C), with a 30-member Monte Carlo robustness score of ${totals.robustness}%.`;
+    return {
+      reply: `Offline fallback summary — Current plan allocates ${totals.area_ha} ha across ${totals.zones} parcels (estimated population ${totals.people_covered.toLocaleString()} [Synthetic], mean prototype cooling ${totals.cooling_mid}°C, P10: ${totals.cooling_low}°C to P90: ${totals.cooling_high}°C [Synthetic]).`,
+      engineSource: 'local_offline_fallback',
+      degraded: true,
+      cloudUnavailable: true,
+    };
   }
 
-  return `The AI service is temporarily unavailable. Here is the static scenario summary: UrjaSetu pairs satellite radiometric land surface temperature (Landsat 9) and vegetation indices (Sentinel-2) with a 30-member spatial-block bootstrap ensemble to prioritize cooling and greening interventions under municipal budget constraints. Select a zone on the map or adjust the budget slider to analyze specific outcomes.`;
+  return {
+    reply: `The AI service is currently unreachable. Select a zone on the map or adjust the budget slider to view deterministic offline summaries.`,
+    engineSource: 'local_offline_fallback',
+    degraded: true,
+    cloudUnavailable: true,
+  };
 }

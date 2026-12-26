@@ -5,7 +5,7 @@ describe('Copilot Heat & Vegetation Intelligence Integration', () => {
   it('answers urban heat and LST questions with verified satellite observations', () => {
     const response = generateLocalCopilotResponse('What does the LST layer tell us about Pune?');
 
-    expect(response.engineSource).toBe('local_gis_engine');
+    expect(response.engineSource).toBe('local_offline_fallback');
     expect(response.reply).toContain('Satellite Urban Heat & Vegetation Intelligence');
     expect(response.reply).toContain('Landsat 9 TIRS-2');
     expect(response.reply).toContain('100m native thermal');

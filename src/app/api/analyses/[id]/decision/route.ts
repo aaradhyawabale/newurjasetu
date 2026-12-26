@@ -8,7 +8,11 @@ import {
   getAIModel,
   AIAdvisorError,
 } from "@/server/ai/advisor";
+import { decisionForceRefreshLimiter, globalAIDailyQuotaLimiter } from "@/server/ai/llm";
 import { AnalysisReportResult } from "@/server/analysis-engine/engine";
+
+const FORCE_REFRESH_COOLDOWN_MS = 60_000;
+const lastAnalysisForceAt = new Map<string, number>();
 
 export async function GET(
   req: NextRequest,
@@ -87,15 +91,47 @@ export async function POST(
       });
     }
 
+    if (forceRefresh) {
+      const userRate = decisionForceRefreshLimiter.check(user.userId);
+      if (!userRate.allowed) {
+        return errorResponse(
+          "Too many forced AI refreshes. Please wait before regenerating.",
+          "RATE_LIMIT_EXCEEDED",
+          429
+        );
+      }
+      const lastAt = lastAnalysisForceAt.get(analysis.id) ?? 0;
+      if (Date.now() - lastAt < FORCE_REFRESH_COOLDOWN_MS) {
+        return errorResponse(
+          "Please wait 60 seconds before force-refreshing this analysis.",
+          "RATE_LIMIT_EXCEEDED",
+          429
+        );
+      }
+    }
+
     if (!isAIConfigured()) {
       return errorResponse(
-        "NuGen API key is not configured on the server. Please add NUGEN_API_KEY to your .env.local file.",
+        "Gemini API key is not configured on the server. Please add GEMINI_API_KEY to your server environment.",
         "KEY_NOT_CONFIGURED",
         503
       );
     }
 
-    // Call NuGen advisor
+    const quota = globalAIDailyQuotaLimiter.check();
+    if (!quota.allowed) {
+      return errorResponse(
+        "Daily AI request ceiling reached. Please try again tomorrow.",
+        "RATE_LIMIT_EXCEEDED",
+        429
+      );
+    }
+
+    if (forceRefresh) {
+      lastAnalysisForceAt.set(analysis.id, Date.now());
+    }
+
+    // Call Google Gemini advisor
     const aiInsights = await generatePlanningInsights(parsedResult);
 
     // Persist insights inside the stored analysis result

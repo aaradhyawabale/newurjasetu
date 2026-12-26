@@ -18,6 +18,7 @@
     "node": "26.x"
   },
   "dependencies": {
+    "@google/genai": "3.9.0",
     "@prisma/client": "^5.22.0",
     "@turf/turf": "^7.1.0",
     "@types/bcryptjs": "^2.4.6",

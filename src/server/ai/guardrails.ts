@@ -1,14 +1,17 @@
 /**
- * AI Guardrails: Wording Validator & Numeric Grounding Checker
+ * AI Guardrails: Scientific Wording Validator & Signed Numeric Grounding Checker
  *
- * Enforces scientific governance rules:
- * - Wording guards: "surface temperature" not unnegated "air temperature", "associated with" not "caused by", no "canopy", no kWh/carbon claims.
- * - Numeric grounding: All numbers in final text must derive from tool execution results or verified inputs.
+ * Enforces:
+ * - Banned-claim rules: "surface temperature" (not unnegated "air temperature"),
+ *   "associated with" (not "caused by"), no affirmative "canopy", no unnegated kWh/carbon claims,
+ *   no unverified adoption/exclusivity claims.
+ * - Signed numeric grounding: compares numbers WITH sign, tight tolerance, shrunk allow-list.
+ * - Re-validation requirement: callers must re-validate after any rewrite and fall back if still failing.
  *
  * @license Apache-2.0
  */
 
-import { stripHtml } from './llm/nugen-provider';
+import { stripHtml } from "./llm/gemini-provider";
 
 export interface WordingValidationResult {
   valid: boolean;
@@ -35,6 +38,10 @@ const BANNED_PATTERNS: Array<{ pattern: RegExp; message: string }> = [
   },
 ];
 
+// Only trivial structural counts/ordinals are unconditionally allowed.
+// Model metrics (e.g. 0.91, 0.533, 250, 30, 100, 2026) MUST appear in verified sources.
+const ALWAYS_ALLOWED = new Set<number>([0, 1, 2, 3, 4, 5, 10]);
+
 /**
  * Validates scientific vocabulary in generated text.
  */
@@ -48,47 +55,43 @@ export function validateWording(text: string): WordingValidationResult {
     }
   }
 
-  // Carbon / energy savings check: only permitted when explicitly stating what is NOT modelled
-  const energyMatches = clean.match(/\b(?:kwh|mwh|gwh|carbon offset|co2 savings|carbon credits)\b/gi);
-  if (energyMatches) {
-    const sentences = clean.split(/[.!?\n]+/);
-    for (const sentence of sentences) {
-      if (/\b(?:kwh|mwh|gwh|carbon offset|co2 savings|carbon credits)\b/i.test(sentence)) {
-        const isNegated = /(?:does\s*not|do\s*not|cannot|will\s*not|refuse[s]?|never|not\s*(?:model|simulate|calculate|claim|estimate))/i.test(sentence);
-        if (!isNegated) {
-          violations.push("Unsupported carbon or kWh cooling savings claimed.");
-          break;
-        }
+  const sentences = clean.split(/[.!?\n]+/);
+
+  // Carbon / energy savings check: allowed only when explicitly stating what is NOT modelled
+  for (const sentence of sentences) {
+    if (/\b(?:kwh|mwh|gwh|carbon offset|co2 savings|carbon credits)\b/i.test(sentence)) {
+      const isNegated =
+        /(?:does\s*not|do\s*not|cannot|will\s*not|refuse[s]?|never|not\s*(?:model|simulate|calculate|claim|estimate|available|provided))/i.test(
+          sentence
+        );
+      if (!isNegated) {
+        violations.push("Unsupported carbon or kWh cooling savings claimed.");
+        break;
       }
     }
   }
 
-  // Canopy check: only permitted when explicitly clarifying that NDVI is NOT tree canopy
-  const canopyMatches = clean.match(/\bcanopy\b/gi);
-  if (canopyMatches) {
-    const sentences = clean.split(/[.!?\n]+/);
-    for (const sentence of sentences) {
-      if (/\bcanopy\b/i.test(sentence)) {
-        const isNegated = /(?:not|never|neither|does\s*not\s*equate)/i.test(sentence);
-        if (!isNegated) {
-          violations.push("Banned word 'canopy' used affirmatively; must use 'vegetation index' or 'shade cover'.");
-          break;
-        }
+  // Canopy check: allowed only when explicitly clarifying NDVI != canopy
+  for (const sentence of sentences) {
+    if (/\bcanopy\b/i.test(sentence)) {
+      const isNegated = /(?:not|never|neither|does\s*not\s*equate|distinct\s*from)/i.test(sentence);
+      if (!isNegated) {
+        violations.push("Banned word 'canopy' used affirmatively; use 'vegetation index' or 'shade cover'.");
+        break;
       }
     }
   }
 
-  // Air temperature check: only permitted when explicitly clarifying what it is not
-  const airTempMatches = clean.match(/\bair temperature\b/gi);
-  if (airTempMatches) {
-    const sentences = clean.split(/[.!?\n]+/);
-    for (const sentence of sentences) {
-      if (/\bair temperature\b/i.test(sentence)) {
-        const isNegated = /(?:not|never|rather\s*than|differs\s*from|distinct\s*from|cannot\s*be\s*inferred)/i.test(sentence);
-        if (!isNegated) {
-          violations.push("Unnegated 'air temperature' used; platform models surface temperature (LST).");
-          break;
-        }
+  // Air temperature check: allowed only when explicitly clarifying LST != air temp
+  for (const sentence of sentences) {
+    if (/\bair temperature\b/i.test(sentence)) {
+      const isNegated =
+        /(?:not|never|rather\s*than|differs\s*from|distinct\s*from|cannot\s*be\s*inferred|no\s+air\s+temperature|unavailable)/i.test(
+          sentence
+        );
+      if (!isNegated) {
+        violations.push("Unnegated 'air temperature' used; platform models surface temperature (LST).");
+        break;
       }
     }
   }
@@ -100,71 +103,98 @@ export function validateWording(text: string): WordingValidationResult {
 }
 
 /**
- * Normalizes numbers for fuzzy grounding checks (e.g. 14.8 vs 15, or -2.3 vs 2.3).
+ * Extracts signed numeric literals (e.g. "-13.3", "14489", "+2.16").
+ * Preserves sign; ignores digits embedded inside identifiers like "cell_250m_0001" or "v1.0.0".
  */
-function extractNumbers(str: string): number[] {
-  // Matches floats, integers, percentages, temperatures like -13.3, 14,489
-  const cleaned = str.replace(/,/g, '');
-  const matches = cleaned.match(/-?\d+(?:\.\d+)?/g);
+function extractSignedNumbers(str: string): number[] {
+  // Remove identifiers that contain underscores/letters attached to numbers (cell IDs, model versions)
+  const stripped = str
+    .replace(/cell_\d+m_\d+/gi, " ")
+    .replace(/node\/\d+/gi, " ")
+    .replace(/\b[a-z]+\d+[a-z0-9._-]*\b/gi, " ")
+    .replace(/,/g, "");
+
+  const matches = stripped.match(/(?<![A-Za-z0-9.])[-+]?\d+(?:\.\d+)?(?!(?:\.\d|\d))/g);
   if (!matches) return [];
-  return matches.map((m) => Math.abs(parseFloat(m))).filter((n) => !isNaN(n));
+  return matches.map((m) => parseFloat(m)).filter((n) => Number.isFinite(n));
 }
 
 /**
- * Verifies that all numbers in the generated response exist in verified source context.
+ * Verifies every signed number in answerText matches a verified source number
+ * within tight tolerance: max(0.05, |src| * 0.005).
+ * Sign mismatches (e.g. -2.5 vs +2.5) are strictly flagged as ungrounded!
  */
 export function validateNumericGrounding(
   answerText: string,
   verifiedSourcesText: string[]
 ): GroundingValidationResult {
-  const answerNumbers = extractNumbers(answerText);
-  const sourceText = verifiedSourcesText.join(' ');
-  const sourceNumbers = new Set(extractNumbers(sourceText));
-
-  // Common metadata numbers that are always grounded (grid size, seed counts, percent bounds)
-  const ALWAYS_ALLOWED = new Set([
-    0, 1, 2, 3, 4, 5, 10, 20, 25, 30, 50, 100, 250, 2024, 2025, 2026, 0.91, 0.533
-  ]);
-
+  const answerNumbers = extractSignedNumbers(answerText);
+  const sourceNumbers = extractSignedNumbers(verifiedSourcesText.join(" "));
   const ungroundedNumbers: string[] = [];
 
   for (const num of answerNumbers) {
-    if (ALWAYS_ALLOWED.has(num)) continue;
+    if (ALWAYS_ALLOWED.has(num) && num >= 0) continue;
 
     let found = false;
-    // Check exact or rounded matches (+/- 0.1 for float rounding or +/- 1 for integers)
     for (const srcNum of sourceNumbers) {
-      if (Math.abs(srcNum - num) < 0.15) {
-        found = true;
-        break;
+      // Strict sign check (except 0 == -0)
+      if (num !== 0 && srcNum !== 0 && Math.sign(num) !== Math.sign(srcNum)) {
+        continue;
       }
-      // If integer rounding
-      if (Math.round(srcNum) === Math.round(num)) {
+      const tol = Math.max(0.05, Math.abs(srcNum) * 0.005);
+      if (Math.abs(srcNum - num) <= tol) {
         found = true;
         break;
       }
     }
 
     if (!found) {
-      ungroundedNumbers.push(num.toString());
+      ungroundedNumbers.push(String(num));
     }
   }
 
   return {
     grounded: ungroundedNumbers.length === 0,
-    ungroundedNumbers,
+    ungroundedNumbers: Array.from(new Set(ungroundedNumbers)),
   };
 }
 
 /**
- * Enforces scientific labeling on estimates.
+ * Validates wording and numeric grounding across structured siting insights text fields.
+ */
+export function validateInsightsGuardrails(
+  insights: Record<string, unknown>,
+  verifiedSourcesText: string[]
+): { wording: WordingValidationResult; grounding: GroundingValidationResult } {
+  const textParts: string[] = [];
+  const collectStrings = (val: unknown) => {
+    if (typeof val === "string") {
+      textParts.push(val);
+    } else if (Array.isArray(val)) {
+      val.forEach(collectStrings);
+    } else if (val && typeof val === "object") {
+      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+        if (k === "generatedAt" || k === "modelUsed" || k === "provenance" || k === "severity" || k === "preliminaryAssessment") {
+          continue;
+        }
+        collectStrings(v);
+      }
+    }
+  };
+  collectStrings(insights);
+  const combined = textParts.join("\n");
+  return {
+    wording: validateWording(combined),
+    grounding: validateNumericGrounding(combined, verifiedSourcesText),
+  };
+}
+
+/**
+ * Enforces explicit [Modelled] labels on cooling deltas when absent.
  */
 export function enforceModelledLabels(text: string): string {
-  let result = text;
-  // Ensure cooling mentions include modelled label or range format
-  result = result.replace(
-    /\b(cooling of\s*-?\d+(?:\.\d+)?\s*°C)\b/gi,
-    '$1 [Modelled]'
+  return text.replace(
+    /\b(cooling of\s*-?\d+(?:\.\d+)?\s*°C)(?!\s*\[Modelled\])/gi,
+    "$1 [Modelled]"
   );
-  return result;
 }

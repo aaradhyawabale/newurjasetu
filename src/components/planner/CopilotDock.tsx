@@ -19,11 +19,13 @@ export const CopilotDock: React.FC<CopilotDockProps> = ({ currentResult, selecte
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [messages, setMessages] = useState<Array<{ sender: 'user' | 'assistant'; text: string }>>(() => {
+  const [messages, setMessages] = useState<
+    Array<{ sender: 'user' | 'assistant'; text: string; degraded?: boolean; modelUsed?: string }>
+  >(() => {
     const isDemo = typeof window !== 'undefined' ? isDemoMode() : false;
     const greeting = isDemo
       ? "Hello! I am your Climate Copilot (running with demo data). Ask me about surface temperatures, heat burden, cooling interventions, or how to allocate your greening budget."
-      : "Hello! I am your Climate Copilot. Ask me about Pune's surface temperatures, heat burden, cooling interventions, or how to allocate your greening budget.";
+      : "Hello! I am your Climate Copilot (powered by Google Gemini). Ask me about Pune's surface temperatures, heat burden, cooling interventions, or how to allocate your greening budget.";
     return [{ sender: 'assistant', text: greeting }];
   });
 
@@ -32,22 +34,36 @@ export const CopilotDock: React.FC<CopilotDockProps> = ({ currentResult, selecte
     if (!query.trim() || isLoading) return;
 
     const userText = query.trim();
+    const historyPayload = messages.slice(-8).map((m) => ({
+      role: m.sender as 'user' | 'assistant',
+      content: m.text,
+    }));
     setQuery('');
     setMessages((prev) => [...prev, { sender: 'user', text: userText }]);
     setIsLoading(true);
 
     try {
-      const reply = await askCopilot(userText, {
+      const result = await askCopilot(userText, {
         result: currentResult || undefined,
         selectedCell,
+        history: historyPayload,
       });
-      setMessages((prev) => [...prev, { sender: 'assistant', text: reply }]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          sender: 'assistant',
+          text: result.reply,
+          degraded: result.degraded,
+          modelUsed: result.modelUsed,
+        },
+      ]);
     } catch {
       setMessages((prev) => [
         ...prev,
         {
           sender: 'assistant',
-          text: 'Sorry, could not query the copilot model. Please verify API connection.',
+          text: 'Sorry, could not query the copilot service. Please try again.',
+          degraded: true,
         },
       ]);
     } finally {
@@ -95,7 +111,12 @@ export const CopilotDock: React.FC<CopilotDockProps> = ({ currentResult, selecte
                       : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none shadow-xs'
                   }`}
                 >
-                  {m.text}
+                  {m.sender === 'assistant' && m.degraded && (
+                    <span className="inline-block mb-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                      Offline built-in assistant
+                    </span>
+                  )}
+                  <div>{m.text}</div>
                 </div>
               </div>
             ))}
@@ -186,7 +207,7 @@ export const CoachMarks: React.FC<CoachMarksProps> = ({ onDismiss }) => {
     },
     {
       title: 'Step 2: Adjust Budget & Run Optimizer',
-      body: 'Use the left panel to set available greening hectares and target canopy index. The algorithm selects highest-cooling zones across 30 model ensemble seeds.',
+      body: 'Use the left panel to set available greening hectares and target vegetation index (NDVI). The algorithm selects highest-cooling zones across 30 model ensemble seeds.',
     },
     {
       title: 'Step 3: Defend Your Decisions With TruthChips',

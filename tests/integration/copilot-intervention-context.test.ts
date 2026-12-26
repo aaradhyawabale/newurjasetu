@@ -18,7 +18,7 @@ describe('Copilot — Urban Intervention Context & Fallback (Phase 5)', () => {
     expect(res.reply).toContain('GREEN_SPACE_ENHANCEMENT');
     expect(res.reply).toContain('INTEGRATED_FACILITY_UPGRADE');
     expect(res.reply).toContain('Zero Fabricated Benefits');
-    expect(res.engineSource).toBe('local_gis_engine');
+    expect(res.engineSource).toBe('local_offline_fallback');
   });
 
   it('provides detailed site-specific candidate profiles and constraints when a candidate is queried', async () => {

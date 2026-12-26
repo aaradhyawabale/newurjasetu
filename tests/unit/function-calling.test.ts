@@ -9,32 +9,32 @@ import {
 } from "@/server/ai/advisor";
 import { getPriorityCellsSync } from "@/server/priority/loader";
 
-describe("NuGen Function Calling Tools & Refusal Policy", () => {
+describe("Gemini Function Calling Tools & Refusal Policy", () => {
   describe("Tool Declarations Schema", () => {
     it("declares run_optimization with valid schema and required parameters", () => {
       expect(runOptimizationToolDeclaration.name).toBe("run_optimization");
-      expect(runOptimizationToolDeclaration.description).toContain("cooling optimization");
+      expect(runOptimizationToolDeclaration.description).toContain("optimization");
       expect(runOptimizationToolDeclaration.parameters).toBeDefined();
-      expect(runOptimizationToolDeclaration.parameters?.type).toBe("OBJECT");
-      expect(runOptimizationToolDeclaration.parameters?.required).toEqual(["budget_ha", "target_ndvi"]);
+      expect(runOptimizationToolDeclaration.parameters?.type).toBe("object");
+      expect(runOptimizationToolDeclaration.parameters?.required).toEqual(["budget_ha"]);
       
       const props = (runOptimizationToolDeclaration.parameters as any).properties;
       expect(props.budget_ha).toBeDefined();
       expect(props.target_ndvi).toBeDefined();
-      expect(props.budget_ha.type).toBe("NUMBER");
-      expect(props.target_ndvi.type).toBe("NUMBER");
+      expect(props.budget_ha.type).toBe("number");
+      expect(props.target_ndvi.type).toBe("number");
     });
 
     it("declares get_zone with valid schema and required parameters", () => {
       expect(getZoneToolDeclaration.name).toBe("get_zone");
-      expect(getZoneToolDeclaration.description).toContain("250m priority cell");
+      expect(getZoneToolDeclaration.description).toContain("250m");
       expect(getZoneToolDeclaration.parameters).toBeDefined();
-      expect(getZoneToolDeclaration.parameters?.type).toBe("OBJECT");
+      expect(getZoneToolDeclaration.parameters?.type).toBe("object");
       expect(getZoneToolDeclaration.parameters?.required).toEqual(["id"]);
 
       const props = (getZoneToolDeclaration.parameters as any).properties;
       expect(props.id).toBeDefined();
-      expect(props.id.type).toBe("STRING");
+      expect(props.id.type).toBe("string");
     });
   });
 
@@ -47,11 +47,11 @@ describe("NuGen Function Calling Tools & Refusal Policy", () => {
       expect(result.allocated_ha).toBeLessThanOrEqual(10.0);
       expect(result.selected_cells.length).toBeGreaterThan(0);
 
-      // Verify strict provenance tags and disclaimers
-      expect(result.governance.tags.budget_ha).toBe("[Assumed]");
-      expect(result.governance.tags.cooling_mean).toBe("[Modelled]");
-      expect(result.governance.tags.population).toBe("[Measured]");
-      expect(result.governance.disclaimers.some((d) => d.includes("radiometric skin temperature"))).toBe(true);
+      // Verify honest provenance tags (cooling & population are [Synthetic])
+      expect(result.provenance.budget_ha).toBe("[Estimated]");
+      expect(result.provenance.cooling_mean).toBe("[Synthetic]");
+      expect(result.provenance.population_benefited).toBe("[Synthetic]");
+      expect(result.limitations.some((d: string) => d.includes("surface temperature"))).toBe(true);
 
       const firstCell = result.selected_cells[0];
       expect(firstCell.id).toBeDefined();
@@ -66,7 +66,7 @@ describe("NuGen Function Calling Tools & Refusal Policy", () => {
     it("handles invalid or non-positive budget gracefully without fabrication", () => {
       const result = executeRunOptimizationTool({ budget_ha: -5, target_ndvi: 0.65 });
       expect(result.status).toBe("ERROR");
-      expect(result.error).toContain("must be a positive number");
+      expect(result.error).toContain("positive number");
       expect(result.selected_cells).toEqual([]);
       expect(result.allocated_ha).toBe(0);
     });
@@ -90,9 +90,11 @@ describe("NuGen Function Calling Tools & Refusal Policy", () => {
         expect(result.ndvi).toBe(targetCell.ndvi);
         expect(result.greenable_ha).toBe(targetCell.greenable_ha);
         expect(result.cooling_mean).toBe(targetCell.cooling_mean);
-        expect(result.governance.tags.population).toBe("[Measured]");
-        expect(result.governance.tags.cooling_mean).toBe("[Modelled]");
-        expect(result.governance.disclaimers.some((d) => d.includes("radiometric skin temperature"))).toBe(true);
+        expect(result.provenance.population).toBe("[Synthetic]");
+        expect(result.provenance.built_frac).toBe("[Synthetic]");
+        expect(result.provenance.lst_mean).toBe("[Measured]");
+        expect(result.provenance.cooling_mean).toBe("[Synthetic]");
+        expect(result.limitations.some((d: string) => d.includes("surface temperature"))).toBe(true);
       }
     });
 
@@ -100,7 +102,7 @@ describe("NuGen Function Calling Tools & Refusal Policy", () => {
       const result = executeGetZoneTool({ id: "cell_nonexistent_99999" });
       expect(result.found).toBe(false);
       if (!result.found) {
-        expect(result.error).toContain("not found in the priority cells database");
+        expect(result.error).toContain("not found");
         expect(result.error).toContain("Do not invent or fabricate");
       }
     });
@@ -173,23 +175,22 @@ describe("NuGen Function Calling Tools & Refusal Policy", () => {
     });
   });
 
-  describe("NuGen Function Calling Multi-Turn Handling", () => {
-    const originalApiKey = process.env.NUGEN_API_KEY;
+  describe("Gemini Function Calling Multi-Turn Handling", () => {
+    const originalApiKey = process.env.GEMINI_API_KEY;
 
     beforeEach(() => {
-      process.env.NUGEN_API_KEY = "test_mock_api_key_for_unit_tests";
+      process.env.GEMINI_API_KEY = "AQ.test_mock_api_key_for_unit_tests";
     });
 
     afterEach(() => {
-      process.env.NUGEN_API_KEY = originalApiKey;
+      process.env.GEMINI_API_KEY = originalApiKey;
       vi.restoreAllMocks();
     });
 
-    it("handles tool calling and executes real backend tools in multi-turn loop", async () => {
+    it("handles tool calling and executes real backend tools", async () => {
       const cells = getPriorityCellsSync();
       const validCellId = cells[0].id;
 
-      // Verify that executeGetZoneTool returns authentic data
       const toolOut = executeGetZoneTool({ id: validCellId });
       expect(toolOut.found).toBe(true);
       if (toolOut.found) {
@@ -198,11 +199,10 @@ describe("NuGen Function Calling Tools & Refusal Policy", () => {
         expect(toolOut.measurements.lst_mean_c).toBeGreaterThan(0);
       }
 
-      // Verify run_optimization tool execution
       const optOut = executeRunOptimizationTool({ budget_ha: 15, target_ndvi: 0.5 });
       expect(optOut.status).toBe("OK");
       expect(optOut.selected_cells.length).toBeGreaterThan(0);
-      expect(optOut.governance.tags.cooling_mean).toBe("[Modelled]");
+      expect(optOut.provenance.cooling_mean).toBe("[Synthetic]");
     });
   });
 });

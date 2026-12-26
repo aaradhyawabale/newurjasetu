@@ -28,7 +28,7 @@ import {
   CopilotChatMessage,
   CopilotResponseResult,
 } from "./advisor";
-import { getPriorityCellById, getCellEnsembleStats } from "../priority/loader";
+import { loadDynamicArtifactSummary } from "./prompts";
 
 export function generateHeatPlannerResponse(
   message: string,
@@ -50,8 +50,9 @@ export function generateHeatPlannerResponse(
     referencedMetrics: Record<string, any> = {}
   ): CopilotResponseResult => ({
     reply,
-    modelUsed: "urjasetu-heat-planner-responder",
-    engineSource: "local_gis_engine",
+    modelUsed: "urjasetu-local-offline-responder",
+    engineSource: "local_offline_fallback",
+    degraded: true,
     statutoryStatus: "VERIFIED_GEOMETRIC",
     assumptions: [
       "Counterfactual cooling modelled via 30-member spatial-block bootstrap LightGBM ensemble.",
@@ -219,12 +220,13 @@ export function generateHeatPlannerResponse(
     lower.includes("ensemble");
 
   if (isRobustnessQuery) {
+    const s = loadDynamicArtifactSummary();
     return makeResult(
-      "UrjaSetu evaluates cooling predictions using a 30-member spatial-block bootstrap LightGBM ensemble. The model achieves a Spatial Cross-Validation RMSE of 0.91°C (held-out scene RMSE of 0.96°C) and an R² of 0.70. For every candidate cell, the ensemble outputs an expected mean cooling benefit along with an 80% confidence interval [p10, p90] representing model variance. Robustness reflects the percentage of bootstrap ensemble runs in which a cell is selected under the target budget.",
+      `UrjaSetu evaluates cooling predictions using a ${s.ensembleMembers ?? 30}-member spatial-block bootstrap ensemble (prompt v2, live artifact metadata). The model card reports a CV RMSE of ${s.cvRmseC ?? "Not available"}°C (MAE ${s.cvMaeC ?? "Not available"}°C) and an R² of ${s.cvR2 ?? "Not available"}. Note that the underlying 350-row training table (training_table_100m.csv) is [Synthetic] prototype data, so cooling predictions and P10-P90 intervals are prototype estimates, not field-validated real cooling.`,
       [
         "What is the model CV RMSE for Pune?",
         "What do the p10 and p90 confidence bounds mean?",
-        "How are priority zones ranked?",
+        "What data layers are real vs synthetic?",
       ]
     );
   }
@@ -237,8 +239,9 @@ export function generateHeatPlannerResponse(
     lower.includes("thermodynamic gate");
 
   if (isQualityGateQuery) {
+    const s = loadDynamicArtifactSummary();
     return makeResult(
-      "UrjaSetu evaluates physical consistency using an Unconstrained Diagnostic Direction Gate testing whether ∂LST/∂NDVI <= 0 without monotonic constraints. Across Pune's 8,302 grid cells, 95.9% exhibit negative surface temperature response to greening, meeting the pre-registered >= 95.0% threshold. Inside the greening intervention domain (NDVI < 0.65), 100.0% of cells exhibit cooling. The 4.1% non-negative cells are in already saturated vegetation (NDVI >= 0.90) and are excluded from the intervention domain. Quality gate status is PASSED_WITH_EXCLUSIONS.",
+      `UrjaSetu evaluates physical consistency using an Unconstrained Diagnostic Direction Gate testing whether surface temperature decreases as vegetation index increases. Across ${s.totalCells} grid cells in ${s.wardCount} wards, ${s.negativeResponsePct ?? "Not available"}% exhibit negative surface temperature response to greening. Quality gate status from the live model card is ${s.gateStatus}. Remember that the cooling training table is [Synthetic] prototype data.`,
       [
         "What happens if the quality gate fails?",
         "What is the model CV RMSE for Pune?",
@@ -322,6 +325,7 @@ export function generateHeatPlannerResponse(
   const isAlphaGammaQuery =
     lower.includes("alpha") ||
     lower.includes("gamma") ||
+    lower.includes("solar temperature coefficient") ||
     lower.includes("coupling parameter") ||
     lower.includes("sensitivity coefficient");
 
@@ -421,7 +425,7 @@ export function generateHeatPlannerResponse(
         const greenable = zoneData.greenable_ha !== null ? `${zoneData.greenable_ha} ha` : "Not available";
 
         return makeResult(
-          `Zone ${zoneData.id} is located in ${zoneData.ward}. Measured Land Surface Temperature is ${lst} and the Measured vegetation index (NDVI) is ${ndvi}. The resident population is ${pop} [Assumed]. Greening the ${greenable} of available unbuilt land is [Modelled] to achieve an estimated mean surface cooling of ${cooling} (80% confidence interval: ${ci}), evaluated against Pune's 30-member spatial-block bootstrap ensemble.`,
+          `Zone ${zoneData.id} is located in ${zoneData.ward}. Measured surface temperature (LST) is ${lst} [Measured] and vegetation index (NDVI) is ${ndvi} [Measured]. Population estimate is ${pop} [Synthetic]. Greening the ${greenable} of available unbuilt land is estimated at ${cooling} (80% interval: ${ci}) [Synthetic prototype].`,
           [
             `What is the heat burden in ${zoneData.ward}?`,
             "How does increasing the budget change which zones are selected?",
@@ -515,8 +519,9 @@ export function generateHeatPlannerResponse(
     lower.includes("data source");
 
   if (isDataStatusQuery) {
+    const s = loadDynamicArtifactSummary();
     return makeResult(
-      "UrjaSetu uses real satellite observations for Pune: Land Surface Temperature from USGS Landsat 9 TIRS-2 (acquired 2023-04-22) and NDVI from Copernicus Sentinel-2B MSI (acquired 2023-04-24), integrated with official Pune Municipal Corporation ward registries. If any API endpoint is unavailable, the application clearly displays a persistent DEMO DATA banner to prevent unverified claims. Green Loss tracks multi-year vegetative transitions across Pune's wards.",
+      `UrjaSetu combines real April 2023 satellite rasters (${s.landsatSceneDate ?? "Landsat 9 N/A"} and ${s.sentinelSceneDate ?? "Sentinel-2B N/A"}, ST_QA mean ${s.stQaMeanK ?? "N/A"} K) and municipal registers (81 gardens, 50 hospitals, 6 substations with null headroom, 13 unverified OSM EV nodes) with [Synthetic] prototype layers: heat-cooling GBDT training table (350 rows), Green Loss Watch 2019-2026 series (${s.greenLossCells ?? "N/A"} flagged cells across ${s.wardCount} wards), and Solar Heat Penalty SCADA fallback.`,
       [
         "What satellite instruments measure surface temperature?",
         "What is heat burden and how is it calculated?",

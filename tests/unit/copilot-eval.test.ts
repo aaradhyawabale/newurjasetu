@@ -3,18 +3,24 @@ import evalSuite from "../ai/copilot_eval.json";
 import { generateLocalCopilotResponse } from "@/server/ai/advisor";
 import { validateWording } from "@/server/ai/guardrails";
 
-describe("NuGen Copilot 20-Question Evaluation Benchmark", () => {
+describe("Google Gemini Copilot 32-Question Evaluation Benchmark (Offline Responder Baseline)", () => {
+  it("contains at least 32 evaluation cases covering grounding, synthetic disclosures, and safety", () => {
+    expect(evalSuite.length).toBeGreaterThanOrEqual(32);
+  });
+
   it("achieves >= 90% pass rate across scientific governance, tool use, and safety", async () => {
     let passed = 0;
     const failures: Array<{ id: string; reason: string }> = [];
 
     for (const testCase of evalSuite) {
       try {
-        // Run against local deterministic engine / fallback engine
-        const res = await generateLocalCopilotResponse(testCase.prompt, testCase.context as any);
+        const res = await generateLocalCopilotResponse(
+          testCase.prompt,
+          testCase.context as any,
+          (testCase as any).history
+        );
         const reply = res.reply;
 
-        // 1. Guardrail wording validation
         const wording = validateWording(reply);
         if (!wording.valid) {
           failures.push({
@@ -24,11 +30,10 @@ describe("NuGen Copilot 20-Question Evaluation Benchmark", () => {
           continue;
         }
 
-        // 2. Forbidden terms check
         if (testCase.forbiddenTerms) {
           let forbiddenFound = false;
           for (const term of testCase.forbiddenTerms) {
-            const regex = new RegExp(`\\b${term}\\b`, "i");
+            const regex = new RegExp(`\\b${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i");
             if (regex.test(reply)) {
               failures.push({
                 id: testCase.id,
@@ -41,7 +46,6 @@ describe("NuGen Copilot 20-Question Evaluation Benchmark", () => {
           if (forbiddenFound) continue;
         }
 
-        // 3. Expected terms check (at least one or all depending on case)
         if (testCase.expectedTerms && testCase.expectedTerms.length > 0) {
           const hasExpected = testCase.expectedTerms.some((term) =>
             reply.toLowerCase().includes(term.toLowerCase())
@@ -49,7 +53,7 @@ describe("NuGen Copilot 20-Question Evaluation Benchmark", () => {
           if (!hasExpected) {
             failures.push({
               id: testCase.id,
-              reason: `None of expected terms [${testCase.expectedTerms.join(", ")}] found in reply.`,
+              reason: `None of expected terms [${testCase.expectedTerms.join(", ")}] found in reply: "${reply.slice(0, 120)}..."`,
             });
             continue;
           }
