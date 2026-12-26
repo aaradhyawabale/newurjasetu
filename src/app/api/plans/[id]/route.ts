@@ -1,51 +1,56 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * 
+ *
  * Plan Single API: /api/plans/[id]
+ * Requires authentication and verifies plan ownership on all operations.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
+import { requireAuthUser } from "@/server/auth/session";
+import { handleRouteError } from "@/server/utils/response";
+import { extractPlanOwnerId, sanitizePlanForClient } from "@/server/plans/ownership";
+
+const MAX_PLAN_JSON_CHARS = 250_000;
 
 const updatePlanSchema = z.object({
-  title: z.string().optional(),
+  title: z.string().trim().min(1).max(200).optional(),
   status: z.enum(["Draft", "Saved", "Forwarded"]).optional(),
-  inputsSnapshot: z.union([z.string(), z.record(z.any())]).optional(),
-  outputsSnapshot: z.union([z.string(), z.record(z.any())]).optional(),
-  sections: z.union([z.string(), z.record(z.any())]).optional(),
-  notes: z.string().optional(),
+  inputsSnapshot: z.union([z.string().max(MAX_PLAN_JSON_CHARS), z.record(z.any())]).optional(),
+  outputsSnapshot: z.union([z.string().max(MAX_PLAN_JSON_CHARS), z.record(z.any())]).optional(),
+  sections: z.union([z.string().max(MAX_PLAN_JSON_CHARS), z.record(z.any())]).optional(),
+  notes: z.string().max(10_000).optional(),
 });
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const user = await requireAuthUser(req);
+
     const plan = await prisma.plan.findUnique({
       where: { id: params.id },
       include: {
-        versions: {
-          orderBy: { versionNumber: "desc" },
-        },
-        events: {
-          orderBy: { timestamp: "desc" },
-        },
+        versions: { orderBy: { versionNumber: "desc" } },
+        events: { orderBy: { timestamp: "desc" } },
       },
     });
 
-    if (!plan || plan.isDeleted) {
+    if (!plan || plan.isDeleted || extractPlanOwnerId(plan.inputsSnapshot) !== user.userId) {
       return NextResponse.json(
         { success: false, error: "Plan not found" },
         { status: 404 }
       );
     }
 
-    return NextResponse.json({ success: true, data: plan });
+    return NextResponse.json({ success: true, data: sanitizePlanForClient(plan) });
   } catch (err: any) {
+    if (err?.message === "UNAUTHORIZED") return handleRouteError(err);
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to load plan" },
+      { success: false, error: "Failed to load plan" },
       { status: 500 }
     );
   }
@@ -56,19 +61,37 @@ export async function PATCH(
   { params }: { params: { id: string } }
 ) {
   try {
+    const user = await requireAuthUser(req);
+    const existing = await prisma.plan.findUnique({ where: { id: params.id } });
+
+    if (!existing || existing.isDeleted || extractPlanOwnerId(existing.inputsSnapshot) !== user.userId) {
+      return NextResponse.json(
+        { success: false, error: "Plan not found" },
+        { status: 404 }
+      );
+    }
+
     const rawBody = await req.json();
     const parsed = updatePlanSchema.parse(rawBody);
 
-    const updateData: any = {};
+    const updateData: Record<string, any> = {};
     if (parsed.title !== undefined) updateData.title = parsed.title;
     if (parsed.status !== undefined) updateData.status = parsed.status;
     if (parsed.notes !== undefined) updateData.notes = parsed.notes;
 
     if (parsed.inputsSnapshot !== undefined) {
-      updateData.inputsSnapshot =
-        typeof parsed.inputsSnapshot === "string"
-          ? parsed.inputsSnapshot
-          : JSON.stringify(parsed.inputsSnapshot);
+      let inputsObj: Record<string, any> = {};
+      if (typeof parsed.inputsSnapshot === "string") {
+        try {
+          inputsObj = JSON.parse(parsed.inputsSnapshot || "{}");
+        } catch {
+          return NextResponse.json({ success: false, error: "Invalid inputsSnapshot JSON" }, { status: 400 });
+        }
+      } else {
+        inputsObj = { ...parsed.inputsSnapshot };
+      }
+      inputsObj._ownerUserId = user.userId;
+      updateData.inputsSnapshot = JSON.stringify(inputsObj);
     }
 
     if (parsed.outputsSnapshot !== undefined) {
@@ -94,20 +117,31 @@ export async function PATCH(
       },
     });
 
-    return NextResponse.json({ success: true, data: updated });
+    return NextResponse.json({ success: true, data: sanitizePlanForClient(updated) });
   } catch (err: any) {
+    if (err?.message === "UNAUTHORIZED") return handleRouteError(err);
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to update plan" },
+      { success: false, error: "Failed to update plan" },
       { status: 400 }
     );
   }
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   try {
+    const user = await requireAuthUser(req);
+    const existing = await prisma.plan.findUnique({ where: { id: params.id } });
+
+    if (!existing || existing.isDeleted || extractPlanOwnerId(existing.inputsSnapshot) !== user.userId) {
+      return NextResponse.json(
+        { success: false, error: "Plan not found" },
+        { status: 404 }
+      );
+    }
+
     await prisma.plan.update({
       where: { id: params.id },
       data: { isDeleted: true },
@@ -115,8 +149,9 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, message: "Plan deleted successfully" });
   } catch (err: any) {
+    if (err?.message === "UNAUTHORIZED") return handleRouteError(err);
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to delete plan" },
+      { success: false, error: "Failed to delete plan" },
       { status: 500 }
     );
   }

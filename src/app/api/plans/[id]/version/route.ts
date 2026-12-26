@@ -1,18 +1,21 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * 
+ *
  * Plan Versioning API: /api/plans/[id]/version
- * Creates an immutable version snapshot of the municipal plan.
+ * Requires authentication and verifies plan ownership before creating snapshot.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
+import { requireAuthUser } from "@/server/auth/session";
+import { handleRouteError } from "@/server/utils/response";
+import { extractPlanOwnerId, sanitizePlanForClient } from "@/server/plans/ownership";
 
 const createVersionSchema = z.object({
-  versionName: z.string().min(1).default("Municipal Approval Snapshot"),
-  notes: z.string().default(""),
+  versionName: z.string().trim().min(1).max(200).default("Municipal Approval Snapshot"),
+  notes: z.string().max(5_000).default(""),
 });
 
 export async function POST(
@@ -20,6 +23,7 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
+    const user = await requireAuthUser(req);
     const rawBody = await req.json().catch(() => ({}));
     const { versionName, notes } = createVersionSchema.parse(rawBody);
 
@@ -30,10 +34,11 @@ export async function POST(
       },
     });
 
-    if (!plan || plan.isDeleted) {
+    if (!plan || plan.isDeleted || extractPlanOwnerId(plan.inputsSnapshot) !== user.userId) {
       return NextResponse.json({ success: false, error: "Plan not found" }, { status: 404 });
     }
 
+    const sanitizedPlan = sanitizePlanForClient(plan);
     const nextVerNumber = (plan.versions[0]?.versionNumber || 0) + 1;
 
     const version = await prisma.planVersion.create({
@@ -41,14 +46,13 @@ export async function POST(
         planId: plan.id,
         versionNumber: nextVerNumber,
         versionName: versionName.trim(),
-        inputsSnapshot: plan.inputsSnapshot,
+        inputsSnapshot: sanitizedPlan.inputsSnapshot,
         outputsSnapshot: plan.outputsSnapshot,
         sections: plan.sections,
         notes: notes || plan.notes,
       },
     });
 
-    // Record PlanEvent
     await prisma.planEvent.create({
       data: {
         planId: plan.id,
@@ -57,7 +61,6 @@ export async function POST(
       },
     });
 
-    // Set plan status to Saved
     await prisma.plan.update({
       where: { id: plan.id },
       data: { status: "Saved" },
@@ -65,8 +68,9 @@ export async function POST(
 
     return NextResponse.json({ success: true, data: version });
   } catch (err: any) {
+    if (err?.message === "UNAUTHORIZED") return handleRouteError(err);
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to create version" },
+      { success: false, error: "Failed to create version" },
       { status: 400 }
     );
   }

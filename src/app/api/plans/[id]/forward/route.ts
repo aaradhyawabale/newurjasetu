@@ -1,18 +1,21 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * 
+ *
  * Plan Forwarding API: /api/plans/[id]/forward
- * Records a formal municipal hand-off event with recipient role and timestamp.
+ * Requires authentication and verifies plan ownership before recording hand-off.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
+import { requireAuthUser } from "@/server/auth/session";
+import { handleRouteError } from "@/server/utils/response";
+import { extractPlanOwnerId, sanitizePlanForClient } from "@/server/plans/ownership";
 
 const forwardPlanSchema = z.object({
-  recipient: z.string().min(1, "Recipient role or department is required"),
-  notes: z.string().default(""),
+  recipient: z.string().trim().min(1, "Recipient role or department is required").max(200),
+  notes: z.string().max(5_000).default(""),
   attachDossier: z.boolean().default(true),
 });
 
@@ -21,6 +24,7 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
+    const user = await requireAuthUser(req);
     const rawBody = await req.json();
     const { recipient, notes } = forwardPlanSchema.parse(rawBody);
 
@@ -28,11 +32,10 @@ export async function POST(
       where: { id: params.id },
     });
 
-    if (!plan || plan.isDeleted) {
+    if (!plan || plan.isDeleted || extractPlanOwnerId(plan.inputsSnapshot) !== user.userId) {
       return NextResponse.json({ success: false, error: "Plan not found" }, { status: 404 });
     }
 
-    // Record Forward event
     const event = await prisma.planEvent.create({
       data: {
         planId: plan.id,
@@ -42,7 +45,6 @@ export async function POST(
       },
     });
 
-    // Update plan status
     const updatedPlan = await prisma.plan.update({
       where: { id: plan.id },
       data: { status: "Forwarded" },
@@ -59,14 +61,15 @@ export async function POST(
       success: true,
       data: {
         event,
-        plan: updatedPlan,
+        plan: sanitizePlanForClient(updatedPlan),
         shareUrl,
         mailtoLink,
       },
     });
   } catch (err: any) {
+    if (err?.message === "UNAUTHORIZED") return handleRouteError(err);
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to forward plan" },
+      { success: false, error: "Failed to forward plan" },
       { status: 400 }
     );
   }

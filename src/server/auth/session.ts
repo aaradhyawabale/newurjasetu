@@ -1,12 +1,27 @@
+import crypto from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../db/prisma";
 
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.SESSION_SECRET || "urjasetu_fallback_secret_key_32chars_long!"
-);
+let cachedDevSecret: Uint8Array | null = null;
+
+function getSecretKey(): Uint8Array {
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) {
+    return new TextEncoder().encode(envSecret);
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error(
+      "SESSION_SECRET environment variable must be configured (minimum 16 characters; 32+ recommended) in production."
+    );
+  }
+  if (!cachedDevSecret) {
+    cachedDevSecret = crypto.randomBytes(32);
+  }
+  return cachedDevSecret;
+}
 
 export const COOKIE_NAME = "urjasetu_session";
 
@@ -30,12 +45,12 @@ export async function createSessionToken(payload: SessionPayload): Promise<strin
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(SECRET_KEY);
+    .sign(getSecretKey());
 }
 
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
   try {
-    const { payload } = await jwtVerify(token, SECRET_KEY);
+    const { payload } = await jwtVerify(token, getSecretKey());
     return {
       userId: payload.userId as string,
       email: payload.email as string,
