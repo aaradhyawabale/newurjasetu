@@ -2,15 +2,25 @@ import { NextRequest } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
 import { verifyPassword, createSessionToken, setSessionCookie } from "@/server/auth/session";
-import { successResponse, errorResponse, handleRouteError } from "@/server/utils/response";
+import { authLoginRateLimiter } from "@/server/ai/llm/rate-limiter";
+import { successResponse, errorResponse, handleRouteError, getClientIp } from "@/server/utils/response";
 
 const loginSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(1, "Password is required"),
+  email: z.string().email("Invalid email address").max(254),
+  password: z.string().min(1, "Password is required").max(128),
 });
 
 export async function POST(req: NextRequest) {
   try {
+    const rate = authLoginRateLimiter.check(getClientIp(req));
+    if (!rate.allowed) {
+      return errorResponse(
+        "Too many login attempts. Please wait a minute before trying again.",
+        "RATE_LIMIT_EXCEEDED",
+        429
+      );
+    }
+
     const body = await req.json();
     const parsed = loginSchema.parse(body);
 

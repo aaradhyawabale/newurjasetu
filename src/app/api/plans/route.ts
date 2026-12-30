@@ -9,21 +9,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
+import { requireAuthUser } from "@/server/auth/session";
+import { errorResponse, handleRouteError } from "@/server/utils/response";
+
+const MAX_SNAPSHOT_BYTES = 262144;
 
 const createPlanSchema = z.object({
-  id: z.string().optional(),
-  title: z.string().min(1).default("Untitled Municipal Heat Plan"),
+  id: z.string().min(1).max(120).optional(),
+  title: z.string().trim().min(1).max(200).default("Untitled Municipal Heat Plan"),
   status: z.enum(["Draft", "Saved", "Forwarded"]).default("Draft"),
-  inputsSnapshot: z.union([z.string(), z.record(z.any())]).default("{}"),
-  outputsSnapshot: z.union([z.string(), z.record(z.any())]).default("{}"),
-  sections: z.union([z.string(), z.record(z.any())]).default("{}"),
-  notes: z.string().default(""),
+  inputsSnapshot: z.union([z.string().max(MAX_SNAPSHOT_BYTES), z.record(z.any())]).default("{}"),
+  outputsSnapshot: z.union([z.string().max(MAX_SNAPSHOT_BYTES), z.record(z.any())]).default("{}"),
+  sections: z.union([z.string().max(MAX_SNAPSHOT_BYTES), z.record(z.any())]).default("{}"),
+  notes: z.string().max(10000).default(""),
 });
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const user = await requireAuthUser(req);
     const plans = await prisma.plan.findMany({
-      where: { isDeleted: false },
+      where: { userId: user.userId, isDeleted: false },
       orderBy: { updatedAt: "desc" },
       include: {
         versions: {
@@ -38,16 +43,14 @@ export async function GET() {
     });
 
     return NextResponse.json({ success: true, data: plans });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to load plans" },
-      { status: 500 }
-    );
+  } catch (err) {
+    return handleRouteError(err);
   }
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const user = await requireAuthUser(req);
     const rawBody = await req.json();
     const parsed = createPlanSchema.parse(rawBody);
 
@@ -63,31 +66,54 @@ export async function POST(req: NextRequest) {
       ? parsed.sections
       : JSON.stringify(parsed.sections);
 
+    if (
+      inputsStr.length > MAX_SNAPSHOT_BYTES ||
+      outputsStr.length > MAX_SNAPSHOT_BYTES ||
+      sectionsStr.length > MAX_SNAPSHOT_BYTES
+    ) {
+      return errorResponse("Plan payload exceeds maximum allowed size", "PAYLOAD_TOO_LARGE", 413);
+    }
+
     let plan;
     if (parsed.id) {
-      plan = await prisma.plan.upsert({
+      const existing = await prisma.plan.findUnique({
         where: { id: parsed.id },
-        update: {
-          title: parsed.title,
-          status: parsed.status,
-          inputsSnapshot: inputsStr,
-          outputsSnapshot: outputsStr,
-          sections: sectionsStr,
-          notes: parsed.notes,
-        },
-        create: {
-          id: parsed.id,
-          title: parsed.title,
-          status: parsed.status,
-          inputsSnapshot: inputsStr,
-          outputsSnapshot: outputsStr,
-          sections: sectionsStr,
-          notes: parsed.notes,
-        },
+        select: { id: true, userId: true, isDeleted: true },
       });
+
+      if (existing) {
+        if (existing.userId !== user.userId || existing.isDeleted) {
+          return errorResponse("Plan not found", "NOT_FOUND", 404);
+        }
+        plan = await prisma.plan.update({
+          where: { id: parsed.id },
+          data: {
+            title: parsed.title,
+            status: parsed.status,
+            inputsSnapshot: inputsStr,
+            outputsSnapshot: outputsStr,
+            sections: sectionsStr,
+            notes: parsed.notes,
+          },
+        });
+      } else {
+        plan = await prisma.plan.create({
+          data: {
+            id: parsed.id,
+            userId: user.userId,
+            title: parsed.title,
+            status: parsed.status,
+            inputsSnapshot: inputsStr,
+            outputsSnapshot: outputsStr,
+            sections: sectionsStr,
+            notes: parsed.notes,
+          },
+        });
+      }
     } else {
       plan = await prisma.plan.create({
         data: {
+          userId: user.userId,
           title: parsed.title,
           status: parsed.status,
           inputsSnapshot: inputsStr,
@@ -99,10 +125,7 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({ success: true, data: plan });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to save plan" },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleRouteError(err);
   }
 }

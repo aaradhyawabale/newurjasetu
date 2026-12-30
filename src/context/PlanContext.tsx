@@ -112,7 +112,24 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const hasHydratedRef = useRef(false);
   const autosaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Detect session once without adding a login wall
+  useEffect(() => {
+    let active = true;
+    fetch('/api/auth/me', { credentials: 'include' })
+      .then((res) => {
+        if (active) setIsAuthenticated(res.ok);
+      })
+      .catch(() => {
+        if (active) setIsAuthenticated(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Sync to localStorage immediately
   useEffect(() => {
@@ -123,8 +140,16 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [plan]);
 
-  // Debounced API autosave
+  // Debounced API autosave (only when authenticated; anonymous plans persist cleanly in localStorage)
   useEffect(() => {
+    if (!isAuthenticated) return;
+    const hasContent =
+      hasHydratedRef.current ||
+      Object.values(plan.sections).some((list) => list.length > 0) ||
+      Boolean(plan.notes?.trim());
+    hasHydratedRef.current = true;
+    if (!hasContent) return;
+
     if (autosaveTimeoutRef.current) {
       clearTimeout(autosaveTimeoutRef.current);
     }
@@ -134,6 +159,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await fetch('/api/plans', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
           body: JSON.stringify({
             id: plan.id,
             title: plan.title,
@@ -154,7 +180,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
         clearTimeout(autosaveTimeoutRef.current);
       }
     };
-  }, [plan]);
+  }, [plan, isAuthenticated]);
 
   const itemCount = useMemo(() => {
     return Object.values(plan.sections).reduce((acc, list) => acc + list.length, 0);
@@ -239,47 +265,54 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const saveVersion = useCallback(async (versionName: string, notes?: string): Promise<boolean> => {
-    try {
-      const res = await fetch(`/api/plans/${plan.id}/version`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ versionName, notes: notes || plan.notes }),
-      });
-      if (res.ok) {
-        setPlan((prev) => ({ ...prev, status: 'Saved', updatedAt: new Date().toISOString() }));
-        return true;
+    if (isAuthenticated) {
+      try {
+        const res = await fetch(`/api/plans/${plan.id}/version`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ versionName, notes: notes || plan.notes }),
+        });
+        if (res.ok) {
+          setPlan((prev) => ({ ...prev, status: 'Saved', updatedAt: new Date().toISOString() }));
+          return true;
+        }
+      } catch {
+        // Local fallback
       }
-    } catch {
-      // Local fallback
     }
     setPlan((prev) => ({ ...prev, status: 'Saved', updatedAt: new Date().toISOString() }));
     return true;
-  }, [plan.id, plan.notes]);
+  }, [plan.id, plan.notes, isAuthenticated]);
 
   const forwardPlan = useCallback(async (recipient: string, notes?: string): Promise<ForwardResult | null> => {
-    try {
-      const res = await fetch(`/api/plans/${plan.id}/forward`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipient, notes: notes || plan.notes }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        setPlan((prev) => ({ ...prev, status: 'Forwarded', updatedAt: new Date().toISOString() }));
-        return {
-          shareUrl: json.data.shareUrl,
-          mailtoLink: json.data.mailtoLink,
-          recipient,
-        };
+    if (isAuthenticated) {
+      try {
+        const res = await fetch(`/api/plans/${plan.id}/forward`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ recipient, notes: notes || plan.notes }),
+        });
+        if (res.ok) {
+          const json = await res.json();
+          setPlan((prev) => ({ ...prev, status: 'Forwarded', updatedAt: new Date().toISOString() }));
+          return {
+            shareUrl: json.data.shareUrl,
+            mailtoLink: json.data.mailtoLink,
+            recipient,
+          };
+        }
+      } catch {
+        // Offline fallback
       }
-    } catch {
-      // Offline fallback
     }
 
     const shareUrl = `/plans/${plan.id}`;
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
     const mailtoSubject = encodeURIComponent(`[UrjaSetu] Municipal Climate Plan Forwarded: ${plan.title}`);
     const mailtoBody = encodeURIComponent(
-      `Respected ${recipient},\n\nThe municipal heat priority and greening plan "${plan.title}" has been forwarded for departmental review and implementation.\n\nReview the live digital plan here:\nhttps://urjasetu.pune.gov.in/plans/${plan.id}\n\nNote:\n${notes || "No additional notes."}\n\nGenerated via UrjaSetu Pune Heat Intelligence Platform.\nHand-off recorded on ${new Date().toISOString()}`
+      `Respected ${recipient},\n\nThe municipal heat priority and greening plan "${plan.title}" has been forwarded for departmental review and implementation.\n\nReview the live digital plan here:\n${origin}${shareUrl}\n\nNote:\n${notes || "No additional notes."}\n\nGenerated via UrjaSetu Urban Heat Intelligence Platform.\nHand-off recorded on ${new Date().toISOString()}`
     );
     setPlan((prev) => ({ ...prev, status: 'Forwarded', updatedAt: new Date().toISOString() }));
     return {
@@ -287,7 +320,7 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
       mailtoLink: `mailto:?subject=${mailtoSubject}&body=${mailtoBody}`,
       recipient,
     };
-  }, [plan.id, plan.title, plan.notes]);
+  }, [plan.id, plan.title, plan.notes, isAuthenticated]);
 
   const resetPlan = useCallback(() => {
     const newPlan = createInitialPlan();

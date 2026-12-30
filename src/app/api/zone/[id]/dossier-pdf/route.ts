@@ -1,18 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPriorityCellByIdSync, getModelCardSync, getCellEnsembleStats } from "@/server/priority/loader";
 import { generateZoneDossierPdf } from "@/server/pdf/generate-zone-dossier-pdf";
+import { sanitizeHeaderFilename } from "@/server/utils/response";
+
+function parseBoundedNumber(
+  raw: unknown,
+  fallback: number | undefined,
+  min: number,
+  max: number
+): { valid: boolean; value: number | undefined } {
+  if (raw === null || raw === undefined || raw === "") {
+    return { valid: true, value: fallback };
+  }
+  const num = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isFinite(num) || num < min || num > max) {
+    return { valid: false, value: undefined };
+  }
+  return { valid: true, value: num };
+}
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: { id: string } | Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params;
+    const { id } = await Promise.resolve(params);
     const searchParams = request.nextUrl.searchParams;
-    const targetNdvi = parseFloat(searchParams.get("target_ndvi") || "0.65");
-    const budgetHa = parseFloat(searchParams.get("budget_ha") || "10.0");
-    const rankStr = searchParams.get("rank");
-    const freqStr = searchParams.get("selection_frequency");
+    const ndviParsed = parseBoundedNumber(searchParams.get("target_ndvi"), 0.65, 0.0, 1.0);
+    const budgetParsed = parseBoundedNumber(searchParams.get("budget_ha"), 10.0, 0.01, 10000);
+    const rankParsed = parseBoundedNumber(searchParams.get("rank"), undefined, 1, 100000);
+    const freqParsed = parseBoundedNumber(searchParams.get("selection_frequency"), undefined, 0, 1);
+
+    if (!ndviParsed.valid || !budgetParsed.valid || !rankParsed.valid || !freqParsed.valid) {
+      return NextResponse.json(
+        { error: "Invalid numeric query parameter (NaN or out of bounds)" },
+        { status: 400 }
+      );
+    }
+
+    const targetNdvi = ndviParsed.value ?? 0.65;
+    const budgetHa = budgetParsed.value ?? 10.0;
 
     const zone = getPriorityCellByIdSync(id);
     if (!zone) {
@@ -27,8 +54,8 @@ export async function GET(
 
     const enrichedZone = {
       ...zone,
-      rank: rankStr ? parseInt(rankStr, 10) : undefined,
-      selection_frequency: freqStr ? parseFloat(freqStr) : undefined,
+      rank: rankParsed.value !== undefined ? Math.trunc(rankParsed.value) : undefined,
+      selection_frequency: freqParsed.value,
     };
 
     const pdfBytes = await generateZoneDossierPdf({
@@ -39,17 +66,19 @@ export async function GET(
       ensembleStats,
     });
 
+    const safeZoneId = sanitizeHeaderFilename(zone.id, "zone", 64);
+
     return new Response(Buffer.from(pdfBytes), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="UrjaSetu-Zone-Dossier-${zone.id}.pdf"`,
+        "Content-Disposition": `attachment; filename="UrjaSetu-Zone-Dossier-${safeZoneId}.pdf"`,
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error generating zone dossier PDF:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to generate zone dossier PDF" },
+      { error: "Failed to generate zone dossier PDF" },
       { status: 500 }
     );
   }
@@ -57,10 +86,10 @@ export async function GET(
 
 export async function POST(
   request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
+  { params }: { params: { id: string } | Promise<{ id: string }> }
 ) {
   try {
-    const { id } = await params;
+    const { id } = await Promise.resolve(params);
     let body: any = {};
     try {
       body = await request.json();
@@ -68,10 +97,22 @@ export async function POST(
       body = {};
     }
 
-    const targetNdvi = typeof body.target_ndvi === "number" ? body.target_ndvi : 0.65;
-    const budgetHa = typeof body.budget_ha === "number" ? body.budget_ha : 10.0;
-    const rank = typeof body.rank === "number" ? body.rank : undefined;
-    const selection_frequency = typeof body.selection_frequency === "number" ? body.selection_frequency : undefined;
+    const ndviParsed = parseBoundedNumber(body.target_ndvi, 0.65, 0.0, 1.0);
+    const budgetParsed = parseBoundedNumber(body.budget_ha, 10.0, 0.01, 10000);
+    const rankParsed = parseBoundedNumber(body.rank, undefined, 1, 100000);
+    const freqParsed = parseBoundedNumber(body.selection_frequency, undefined, 0, 1);
+
+    if (!ndviParsed.valid || !budgetParsed.valid || !rankParsed.valid || !freqParsed.valid) {
+      return NextResponse.json(
+        { error: "Invalid numeric body parameter (NaN or out of bounds)" },
+        { status: 400 }
+      );
+    }
+
+    const targetNdvi = ndviParsed.value ?? 0.65;
+    const budgetHa = budgetParsed.value ?? 10.0;
+    const rank = rankParsed.value !== undefined ? Math.trunc(rankParsed.value) : undefined;
+    const selection_frequency = freqParsed.value;
 
     const zone = getPriorityCellByIdSync(id);
     if (!zone) {
@@ -98,17 +139,19 @@ export async function POST(
       ensembleStats,
     });
 
+    const safeZoneId = sanitizeHeaderFilename(zone.id, "zone", 64);
+
     return new Response(Buffer.from(pdfBytes), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="UrjaSetu-Zone-Dossier-${zone.id}.pdf"`,
+        "Content-Disposition": `attachment; filename="UrjaSetu-Zone-Dossier-${safeZoneId}.pdf"`,
       },
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error generating zone dossier PDF:", error);
     return NextResponse.json(
-      { error: error?.message || "Failed to generate zone dossier PDF" },
+      { error: "Failed to generate zone dossier PDF" },
       { status: 500 }
     );
   }

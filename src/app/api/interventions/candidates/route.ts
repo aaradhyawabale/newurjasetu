@@ -1,14 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { 
-  generateInterventionCandidates, 
+import { z } from 'zod';
+import { requireAuthUser } from '@/server/auth/session';
+import { heavyComputeRateLimiter } from '@/server/ai/llm/rate-limiter';
+import { errorResponse, getClientIp, handleRouteError } from '@/server/utils/response';
+import {
+  generateInterventionCandidates,
   generateSampleCandidates,
   runDynamicSpatialDiscovery,
-  InterventionCategoryId, 
+  InterventionCategoryId,
   CandidateStatus,
   CandidateProvenanceType
 } from '@/server/intervention-engine';
 
 export const dynamic = 'force-dynamic';
+
+const DiscoveryTriggerSchema = z.object({
+  studyAreaId: z.string().min(1).max(64).optional().default('pune-pmc'),
+  categories: z.array(z.string().max(64)).max(10).optional(),
+  minThermalStressLST: z.number().finite().min(20).max(65).optional(),
+  maxCandidatesPerCategory: z.number().int().min(1).max(50).optional(),
+});
 
 export async function GET(req: NextRequest) {
   try {
@@ -105,15 +116,21 @@ export async function GET(req: NextRequest) {
  */
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json().catch(() => ({}));
-    const options = {
-      studyAreaId: body.studyAreaId || 'pune-pmc',
-      categories: body.categories,
-      minThermalStressLST: body.minThermalStressLST,
-      maxCandidatesPerCategory: body.maxCandidatesPerCategory
-    };
+    await requireAuthUser(req);
+    const rate = heavyComputeRateLimiter.check(getClientIp(req));
+    if (!rate.allowed) {
+      return errorResponse('Rate limit exceeded for spatial discovery runs', 'RATE_LIMIT_EXCEEDED', 429);
+    }
 
-    const result = runDynamicSpatialDiscovery(options);
+    const rawBody = await req.json().catch(() => ({}));
+    const options = DiscoveryTriggerSchema.parse(rawBody);
+
+    const result = runDynamicSpatialDiscovery({
+      studyAreaId: options.studyAreaId,
+      categories: options.categories as InterventionCategoryId[] | undefined,
+      minThermalStressLST: options.minThermalStressLST,
+      maxCandidatesPerCategory: options.maxCandidatesPerCategory,
+    });
 
     return NextResponse.json({
       status: 'OK',
@@ -122,11 +139,7 @@ export async function POST(req: NextRequest) {
       candidatesCount: result.candidates.length,
       candidates: result.candidates
     });
-  } catch (error: any) {
-    console.error('Dynamic discovery run error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Internal server error running dynamic discovery' },
-      { status: 500 }
-    );
+  } catch (error) {
+    return handleRouteError(error);
   }
 }

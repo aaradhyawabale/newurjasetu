@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/server/db/prisma";
 import { requireAuthUser } from "@/server/auth/session";
-import { errorResponse, handleRouteError } from "@/server/utils/response";
+import { errorResponse, handleRouteError, sanitizeHeaderFilename } from "@/server/utils/response";
 import { buildCandidateSummary, compareCandidates } from "@/server/scenarios/comparison";
 import { CandidateSummary } from "@/server/scenarios/types";
 import { generateScenarioComparisonPdf } from "@/server/pdf/generate-scenario-comparison-pdf";
@@ -74,7 +74,7 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="UrjaSetu-Scenario-Comparison-${scenario.name.replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf"`,
+        "Content-Disposition": `attachment; filename="UrjaSetu-Scenario-Comparison-${sanitizeHeaderFilename(scenario.name, "scenario", 60)}.pdf"`,
       },
     });
   } catch (err) {

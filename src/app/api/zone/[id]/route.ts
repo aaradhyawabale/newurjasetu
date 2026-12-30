@@ -88,10 +88,10 @@ export async function GET(
         ]
       }
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error(`[API /api/zone/[id]] Error retrieving zone ${params?.id}:`, error);
     return NextResponse.json(
-      { error: error.message || 'Internal server error retrieving zone data' },
+      { error: 'Internal server error retrieving zone data' },
       { status: 500 }
     );
   }

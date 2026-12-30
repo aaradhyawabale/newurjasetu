@@ -4,8 +4,8 @@
 **Last Updated**: 2026-12-30  
 
 ## Next Actions
-1. Execute **Batch 2 (P0 Security)**: write failing tests for `/api/plans/*` auth & cross-user ownership, additive `Plan.userId` up/down migration, login/register rate limiting, `/api/interventions/candidates` & `/api/heat` mutation/payload hardening, `Content-Disposition` sanitization, and generic 500 error responses; then implement and verify.
-2. Execute **Batch 3 (P1 Engine/Spatial/Numerical Verification)**: write failing numerical characterization tests (`pyproj`, `pvlib`, exact ILP), then fix `engine.ts` (`utility_power_proximity`, building double-count, 4× impervious radius, `800m` vs `500m`), `geometry.ts`, and `spatial-validation.ts`.
+1. Execute **Batch 3 (P1 Engine/Spatial/Numerical Verification)**: write failing numerical characterization tests (`tests/unit/numerical-verification.test.ts`, cross-checked against `pyproj`, `pvlib`, and exact ILP), then fix `engine.ts` (`utility_power_proximity`, building double-count, 4× impervious radius, `800m` vs `500m`), `geometry.ts`, and `spatial-validation.ts`.
+2. Execute **Batch 4 (Client API Honesty, Dossier PDF, Fallbacks)**: fix `src/api/client.ts`, `EvidenceDrawer.tsx`, `generate-zone-dossier-pdf.ts`, `dossier-generator.ts`, `heat-engine/loader.ts`, `bridge-planner.ts`, `snapshot-loader.ts`.
 
 ---
 
@@ -14,11 +14,11 @@
 | ID | Pri | Component / File | Summary | Status | Verification |
 |---|---|---|---|---|---|
 | AUD-001 | P0 | `src/server/auth/session.ts` | Hardcoded `SESSION_SECRET` fallback; `JWT_SECRET` in `DEPLOYMENT.md` | FIXED | `typecheck` + `tests/security/p0-security.test.ts` (fail-fast & forged-token rejection passed) |
-| AUD-002 | P0 | `src/app/api/plans/*`, `prisma/schema.prisma` | Unauthenticated `/api/plans*`, missing `Plan.userId` & ownership checks | OPEN | Pending Batch 2 |
+| AUD-002 | P0 | `src/app/api/plans/*`, `prisma/schema.prisma`, `PlanContext.tsx` | Unauthenticated `/api/plans*`, missing `Plan.userId` & ownership checks | FIXED (Schema migration pending user approval for prod Supabase) | `tests/security/p0-batch2.test.ts` (`AUD-002a/b/c`: auth, cross-user & orphan isolation, disposable SQLite up/down migration) |
 | AUD-003 | P0 | `src/app/api/copilot/configure/route.ts`, `src/server/ai/diagnostic.ts` | Unauthenticated `.env.local` write; DNS IP & masked key leakage | FIXED | `tests/security/p0-security.test.ts`, `tests/unit/diagnostic.test.ts`, `copilot/route.ts` diagnostic auth |
 | AUD-004 | P0 | `DEPLOYMENT.md`, `prisma/seed.ts`, git history | Hardcoded Supabase DB password & keys on **public** GitHub repo | OPEN (`DEPLOYMENT.md` & `seed.ts` scrubbed; key rotation deferred per `ROTATE_LATER.md`) | Repo confirmed public (`private: false`); `p0-security.test.ts` clean on tracked files |
-| AUD-005 | P0 | `next.config.mjs`, `auth/*`, `interventions/candidates`, `heat` | Wildcard CORS w/ credentials, no auth rate limit, unauth global cache mutation | IN PROGRESS (`next.config.mjs` CORS fixed; rate limit & mutation auth pending Batch 2) | `p0-security.test.ts` CORS check passed |
-| AUD-006 | P0 | `analyses/[id]/pdf`, `zone/[id]/dossier-pdf`, `response.ts` | `Content-Disposition` injection & raw 500 error leakage | OPEN | Pending |
+| AUD-005 | P0 | `next.config.mjs`, `auth/*`, `interventions/candidates`, `heat`, `optimize` | Wildcard CORS w/ credentials, no auth rate limit, unauth global cache mutation | FIXED | `p0-security.test.ts` CORS + `p0-batch2.test.ts` rate limit & auth/bounds |
+| AUD-006 | P0 | `analyses/[id]/pdf`, `zone/[id]/dossier-pdf`, `scenarios/[id]/compare/pdf`, `response.ts` | `Content-Disposition` injection & raw 500 error leakage | FIXED | `p0-batch2.test.ts` header sanitization + 500 error suppression |
 | AUD-007 | P1 | `src/server/analysis-engine/engine.ts:1456` | `utility_power_proximity` switch fallthrough into `ev_gap_separation` | OPEN | Pending |
 | AUD-008 | P1 | `src/server/analysis-engine/engine.ts:898-903,1147` | Commercial buildings double-counted inside residential catchment | OPEN | Pending |
 | AUD-009 | P1 | `src/server/analysis-engine/engine.ts:1600-1604` | 4× impervious-radius denominator error (`250000` vs `1000000`) | OPEN | Pending |

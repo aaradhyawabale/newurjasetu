@@ -17,6 +17,7 @@ model User {
   scenarios    Scenario[]
   placements   Placement[]
   analyses     Analysis[]
+  plans        Plan[]
 
   @@index([email])
 }
@@ -86,6 +87,8 @@ model ProviderCache {
 
 model Plan {
   id              String        @id @default(uuid())
+  userId          String?
+  user            User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   title           String        @default("Untitled Municipal Heat Plan")
   status          String        @default("Draft") // Draft | Saved | Forwarded
   isDeleted       Boolean       @default(false)
@@ -98,6 +101,7 @@ model Plan {
   versions        PlanVersion[]
   events          PlanEvent[]
 
+  @@index([userId])
   @@index([status])
   @@index([createdAt])
 }

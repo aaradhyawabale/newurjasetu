@@ -9,10 +9,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
+import { requireAuthUser } from "@/server/auth/session";
+import { errorResponse, handleRouteError } from "@/server/utils/response";
 
 const createVersionSchema = z.object({
-  versionName: z.string().min(1).default("Municipal Approval Snapshot"),
-  notes: z.string().default(""),
+  versionName: z.string().trim().min(1).max(200).default("Municipal Approval Snapshot"),
+  notes: z.string().max(10000).default(""),
 });
 
 export async function POST(
@@ -20,18 +22,19 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
+    const user = await requireAuthUser(req);
     const rawBody = await req.json().catch(() => ({}));
     const { versionName, notes } = createVersionSchema.parse(rawBody);
 
-    const plan = await prisma.plan.findUnique({
-      where: { id: params.id },
+    const plan = await prisma.plan.findFirst({
+      where: { id: params.id, userId: user.userId, isDeleted: false },
       include: {
         versions: { orderBy: { versionNumber: "desc" }, take: 1 },
       },
     });
 
-    if (!plan || plan.isDeleted) {
-      return NextResponse.json({ success: false, error: "Plan not found" }, { status: 404 });
+    if (!plan) {
+      return errorResponse("Plan not found", "NOT_FOUND", 404);
     }
 
     const nextVerNumber = (plan.versions[0]?.versionNumber || 0) + 1;
@@ -64,10 +67,7 @@ export async function POST(
     });
 
     return NextResponse.json({ success: true, data: version });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to create version" },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleRouteError(err);
   }
 }

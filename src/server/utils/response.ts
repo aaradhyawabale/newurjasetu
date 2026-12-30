@@ -1,10 +1,40 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
 
 export interface ApiErrorResponse {
   code: string;
   message: string;
   details?: unknown;
+}
+
+/**
+ * Sanitizes dynamic filename components used in Content-Disposition headers
+ * to prevent header injection, path traversal, and invalid header characters.
+ */
+export function sanitizeHeaderFilename(
+  raw: string,
+  fallback = "document",
+  maxLen = 80
+): string {
+  const cleaned = String(raw || "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "_")
+    .replace(/^[._-]+|[._-]+$/g, "")
+    .slice(0, maxLen);
+  return cleaned || fallback;
+}
+
+/**
+ * Extracts client IP address for rate limiting without relying on unbounded headers.
+ */
+export function getClientIp(req: NextRequest): string {
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp.slice(0, 64);
+  return "127.0.0.1";
 }
 
 export function successResponse<T>(data: T, status = 200): NextResponse<T> {
@@ -65,7 +95,8 @@ export function handleRouteError(error: unknown): NextResponse<ApiErrorResponse>
     if (error.message.includes("Unknown infrastructure type") || error.message.includes("Unsupported infrastructure type")) {
       return errorResponse(error.message, "UNSUPPORTED_TYPE", 400);
     }
-    return errorResponse(error.message, "SERVER_ERROR", 500);
+    // Never leak internal DB/filesystem/stack details on unhandled 500s
+    return errorResponse("An internal server error occurred", "SERVER_ERROR", 500);
   }
 
   return errorResponse("An unexpected server error occurred", "INTERNAL_ERROR", 500);

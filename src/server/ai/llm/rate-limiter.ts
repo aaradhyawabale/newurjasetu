@@ -31,6 +31,21 @@ export class SimpleRateLimiter {
     // Filter out timestamps outside current sliding window
     record.timestamps = record.timestamps.filter((t) => t > windowStart);
 
+    // Prevent unbounded memory growth from spoofed client IPs
+    if (this.records.size > 5000) {
+      for (const [key, entry] of this.records.entries()) {
+        entry.timestamps = entry.timestamps.filter((t) => t > windowStart);
+        if (entry.timestamps.length === 0) {
+          this.records.delete(key);
+        }
+        if (this.records.size <= 4000) break;
+      }
+      if (this.records.size > 5000) {
+        const firstKey = this.records.keys().next().value;
+        if (firstKey !== undefined) this.records.delete(firstKey);
+      }
+    }
+
     if (record.timestamps.length >= this.maxRequests) {
       const oldest = record.timestamps[0];
       const resetMs = Math.max(0, oldest + this.windowMs - now);
@@ -51,3 +66,6 @@ export class SimpleRateLimiter {
 }
 
 export const globalAIRouteRateLimiter = new SimpleRateLimiter(60, 60000);
+export const authLoginRateLimiter = new SimpleRateLimiter(10, 60000);
+export const authRegisterRateLimiter = new SimpleRateLimiter(5, 60000);
+export const heavyComputeRateLimiter = new SimpleRateLimiter(30, 60000);

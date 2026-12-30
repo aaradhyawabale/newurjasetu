@@ -20,12 +20,12 @@ export async function GET(req: NextRequest) {
       success: true,
       dataset
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('[API /api/green-loss] Error retrieving green loss data:', error);
     return NextResponse.json(
       { 
         success: false, 
-        error: error.message || 'Internal server error while loading green loss dataset' 
+        error: 'Internal server error while loading green loss dataset' 
       },
       { status: 500 }
     );

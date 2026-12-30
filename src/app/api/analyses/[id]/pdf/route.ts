@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/server/db/prisma";
 import { requireAuthUser } from "@/server/auth/session";
-import { errorResponse, handleRouteError } from "@/server/utils/response";
+import { errorResponse, handleRouteError, sanitizeHeaderFilename } from "@/server/utils/response";
 import { generateReportPdf } from "@/server/pdf/generate-report-pdf";
 
 export const dynamic = "force-dynamic";
@@ -28,11 +28,14 @@ export async function GET(
     const report = JSON.parse(analysis.result);
     const pdfBytes = await generateReportPdf(report);
 
+    const safeType = sanitizeHeaderFilename(report?.placementSnapshot?.type || "Site", "Site", 40);
+    const safeId = sanitizeHeaderFilename(analysis.id.substring(0, 8), "report", 16);
+
     return new Response(Buffer.from(pdfBytes), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="UrjaSetu-Report-${report.placementSnapshot.type}-${analysis.id.substring(0, 8)}.pdf"`,
+        "Content-Disposition": `attachment; filename="UrjaSetu-Report-${safeType}-${safeId}.pdf"`,
       },
     });
   } catch (err) {
@@ -64,11 +67,14 @@ export async function POST(
     const report = JSON.parse(analysis.result);
     const pdfBytes = await generateReportPdf(report, mapPngBase64);
 
+    const safeType = sanitizeHeaderFilename(report?.placementSnapshot?.type || "Site", "Site", 40);
+    const safeId = sanitizeHeaderFilename(analysis.id.substring(0, 8), "report", 16);
+
     return new Response(Buffer.from(pdfBytes), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="UrjaSetu-Report-${report.placementSnapshot.type}-${analysis.id.substring(0, 8)}.pdf"`,
+        "Content-Disposition": `attachment; filename="UrjaSetu-Report-${safeType}-${safeId}.pdf"`,
       },
     });
   } catch (err) {

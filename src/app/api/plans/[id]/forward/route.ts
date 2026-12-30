@@ -9,10 +9,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/server/db/prisma";
+import { requireAuthUser } from "@/server/auth/session";
+import { errorResponse, handleRouteError } from "@/server/utils/response";
 
 const forwardPlanSchema = z.object({
-  recipient: z.string().min(1, "Recipient role or department is required"),
-  notes: z.string().default(""),
+  recipient: z.string().trim().min(1, "Recipient role or department is required").max(200),
+  notes: z.string().max(10000).default(""),
   attachDossier: z.boolean().default(true),
 });
 
@@ -21,15 +23,16 @@ export async function POST(
   { params }: { params: { id: string } }
 ) {
   try {
+    const user = await requireAuthUser(req);
     const rawBody = await req.json();
     const { recipient, notes } = forwardPlanSchema.parse(rawBody);
 
-    const plan = await prisma.plan.findUnique({
-      where: { id: params.id },
+    const plan = await prisma.plan.findFirst({
+      where: { id: params.id, userId: user.userId, isDeleted: false },
     });
 
-    if (!plan || plan.isDeleted) {
-      return NextResponse.json({ success: false, error: "Plan not found" }, { status: 404 });
+    if (!plan) {
+      return errorResponse("Plan not found", "NOT_FOUND", 404);
     }
 
     // Record Forward event
@@ -49,9 +52,10 @@ export async function POST(
     });
 
     const shareUrl = `/plans/${plan.id}`;
+    const fullShareUrl = `${req.nextUrl.origin}${shareUrl}`;
     const mailtoSubject = encodeURIComponent(`[UrjaSetu] Municipal Climate Plan Forwarded: ${plan.title}`);
     const mailtoBody = encodeURIComponent(
-      `Respected ${recipient},\n\nThe municipal heat priority and greening plan "${plan.title}" has been forwarded for departmental review and implementation.\n\nReview the live digital plan here:\nhttps://urjasetu.pune.gov.in/plans/${plan.id}\n\nNote:\n${notes || "No additional notes."}\n\nGenerated via UrjaSetu Pune Heat Intelligence Platform.\nHand-off recorded on ${new Date().toISOString()}`
+      `Respected ${recipient},\n\nThe municipal heat priority and greening plan "${plan.title}" has been forwarded for departmental review and implementation.\n\nReview the live digital plan here:\n${fullShareUrl}\n\nNote:\n${notes || "No additional notes."}\n\nGenerated via UrjaSetu Urban Heat Intelligence Platform.\nHand-off recorded on ${new Date().toISOString()}`
     );
     const mailtoLink = `mailto:?subject=${mailtoSubject}&body=${mailtoBody}`;
 
@@ -64,10 +68,7 @@ export async function POST(
         mailtoLink,
       },
     });
-  } catch (err: any) {
-    return NextResponse.json(
-      { success: false, error: err?.message || "Failed to forward plan" },
-      { status: 400 }
-    );
+  } catch (err) {
+    return handleRouteError(err);
   }
 }
