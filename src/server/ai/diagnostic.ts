@@ -33,7 +33,6 @@ export interface DiagnosticResult {
   effectiveModel?: string;
   dns: {
     resolved: boolean;
-    addresses?: Array<{ address: string; family: number }>;
     error?: string;
   };
   https: {
@@ -43,13 +42,11 @@ export interface DiagnosticResult {
   };
   auth: {
     keyPresent: boolean;
-    keyMasked?: string;
     valid: boolean;
     error?: string;
   };
   model: {
     available: boolean;
-    availableCandidates: string[];
     error?: string;
   };
   generation: {
@@ -77,30 +74,27 @@ export async function runNuGenConnectionDiagnostic(
     dns: { resolved: false },
     https: { reachable: false },
     auth: { keyPresent: Boolean(apiKey && apiKey.length > 0), valid: false },
-    model: { available: false, availableCandidates: [] },
+    model: { available: false },
     generation: { success: false },
     notes: [],
   };
 
-  if (apiKey) {
-    result.auth.keyMasked = `${apiKey.slice(0, 8)}...${apiKey.slice(-4)}`;
-  } else {
+  if (!apiKey) {
     result.status = 'KEY_NOT_CONFIGURED';
     result.notes.push('NUGEN_API_KEY environment variable is not configured.');
     return result;
   }
 
-  // Stage 1: DNS Resolution
+  // Stage 1: DNS Resolution (never expose raw IP addresses in diagnostics)
   try {
-    const addresses = await dns.lookup('api.nugen.in', { all: true });
+    await dns.lookup('api.nugen.in');
     result.dns.resolved = true;
-    result.dns.addresses = addresses;
-    result.notes.push(`DNS successfully resolved ${addresses.length} IP addresses.`);
-  } catch (dnsErr: any) {
+    result.notes.push('DNS resolution for upstream AI provider succeeded.');
+  } catch {
     result.dns.resolved = false;
-    result.dns.error = redactSecret(dnsErr?.message || 'DNS lookup failed');
+    result.dns.error = 'DNS lookup failed';
     result.status = 'DNS_FAILURE';
-    result.notes.push('Could not resolve api.nugen.in. Check local network connectivity.');
+    result.notes.push('Could not resolve upstream AI provider hostname. Check network connectivity.');
     return result;
   }
 
@@ -134,12 +128,11 @@ export async function runNuGenConnectionDiagnostic(
       const data: any = await pingRes.json().catch(() => ({}));
       const modelsList = data?.models || [];
       const modelIds: string[] = modelsList.map((m: any) => m.model_id || m.id || String(m));
-      result.model.availableCandidates = modelIds;
       result.model.available = modelIds.length > 0;
       if (modelIds.includes(configuredModel)) {
         result.notes.push(`Configured model ${configuredModel} is active and ready.`);
       } else {
-        result.notes.push(`Model ${configuredModel} found in base models catalogue.`);
+        result.notes.push(`Configured model status checked against provider catalog.`);
       }
     }
   } catch (netErr: any) {

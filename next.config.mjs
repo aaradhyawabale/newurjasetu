@@ -30,7 +30,10 @@ const nextConfig = {
     return [];
   },
   async headers() {
-    const frontendUrl = process.env.FRONTEND_URL || "*";
+    const frontendUrl = process.env.FRONTEND_URL?.trim();
+    if (!frontendUrl || frontendUrl === "*") {
+      return [];
+    }
     return [
       {
         source: "/api/:path*",

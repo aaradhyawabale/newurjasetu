@@ -2,21 +2,21 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
+import { getPythonCommand, assertPythonScriptExecutable } from '../python-helper';
 
 describe('UrjaSetu Priority Engine Model Training Pipeline Script', () => {
+  const py = getPythonCommand();
   const trainScriptPath = path.join(process.cwd(), 'scripts', 'pipeline', 'train_model.py');
   const dataPath = path.join(process.cwd(), 'data', 'pipeline_output', 'training_table_100m.csv');
   const testOutputDir = path.join(process.cwd(), 'data', 'train_model_test_output');
   const testFailDir = path.join(process.cwd(), 'data', 'train_model_fail_test');
 
   it('verifies train_model.py exists and is executable', () => {
-    expect(fs.existsSync(trainScriptPath)).toBe(true);
-    const stat = fs.statSync(trainScriptPath);
-    expect((stat.mode & 0o111) !== 0).toBe(true);
+    assertPythonScriptExecutable(trainScriptPath);
   });
 
   it('runs train_model.py --help cleanly with all options', () => {
-    const output = execSync(`python3 "${trainScriptPath}" --help`, { encoding: 'utf-8' });
+    const output = execSync(`${py} "${trainScriptPath}" --help`, { encoding: 'utf-8' });
     expect(output).toContain('UrjaSetu Priority Engine: Model Training');
     expect(output).toContain('--data-path');
     expect(output).toContain('--aggregates-path');
@@ -38,7 +38,7 @@ describe('UrjaSetu Priority Engine Model Training Pipeline Script', () => {
     const cellsDst = path.join(testOutputDir, 'cells.json');
     fs.copyFileSync(cellsSrc, cellsDst);
 
-    const cmd = `python3 "${trainScriptPath}" --data-path "${dataPath}" --aggregates-path "${cellsDst}" --output-dir "${testOutputDir}" --target-ndvi 0.65 --n-ensemble 30 --block-size-km 2.0`;
+    const cmd = `${py} "${trainScriptPath}" --data-path "${dataPath}" --aggregates-path "${cellsDst}" --output-dir "${testOutputDir}" --target-ndvi 0.65 --n-ensemble 30 --block-size-km 2.0`;
     const execResult = execSync(cmd, { encoding: 'utf-8' });
     expect(execResult).toContain('MODEL TRAINING & INFERENCE COMPLETED SUCCESSFULLY');
     expect(execResult).toContain('Spatial CV RMSE:');
@@ -85,7 +85,7 @@ describe('UrjaSetu Priority Engine Model Training Pipeline Script', () => {
     const cellsDst = path.join(testFailDir, 'cells.json');
     fs.copyFileSync(cellsSrc, cellsDst);
 
-    const cmd = `python3 "${trainScriptPath}" --data-path "${dataPath}" --aggregates-path "${cellsDst}" --output-dir "${testFailDir}" --force-fail-direction-check`;
+    const cmd = `${py} "${trainScriptPath}" --data-path "${dataPath}" --aggregates-path "${cellsDst}" --output-dir "${testFailDir}" --force-fail-direction-check`;
     const execResult = execSync(cmd, { encoding: 'utf-8' });
     expect(execResult).toContain('NDVI-LST Direction Check: FAILED_THERMODYNAMIC_DIRECTION');
 

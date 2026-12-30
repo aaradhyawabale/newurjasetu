@@ -2,32 +2,29 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
+import { getPythonCommand, assertPythonScriptExecutable } from '../python-helper';
 
 describe('Green Loss Watch Pipeline & Synthetic Raster Unit Tests', () => {
+  const py = getPythonCommand();
   const greenLossScript = path.join(process.cwd(), 'scripts', 'pipeline', 'green_loss.py');
   const samplerScript = path.join(process.cwd(), 'scripts', 'pipeline', 'sample_for_review.py');
   const tempTestDir = path.join(process.cwd(), 'data', 'test_green_loss_synthetic');
   const modelCardPath = path.join(process.cwd(), 'public', 'data', 'priority', 'model_card.json');
 
   it('verifies green_loss.py and sample_for_review.py exist and are executable', () => {
-    expect(fs.existsSync(greenLossScript)).toBe(true);
-    expect(fs.existsSync(samplerScript)).toBe(true);
-
-    const statLoss = fs.statSync(greenLossScript);
-    const statSampler = fs.statSync(samplerScript);
-    expect((statLoss.mode & 0o111) !== 0).toBe(true);
-    expect((statSampler.mode & 0o111) !== 0).toBe(true);
+    assertPythonScriptExecutable(greenLossScript);
+    assertPythonScriptExecutable(samplerScript);
   });
 
   it('displays help documentation with scientific rules and required CLI flags', () => {
-    const lossHelp = execSync(`python3 "${greenLossScript}" --help`, { encoding: 'utf-8' });
+    const lossHelp = execSync(`${py} "${greenLossScript}" --help`, { encoding: 'utf-8' });
     expect(lossHelp).toContain('Green Loss Watch Pipeline');
     expect(lossHelp).toContain('--cells-path');
     expect(lossHelp).toContain('--output-dir');
     expect(lossHelp).toContain('--ndvi-threshold');
     expect(lossHelp).toContain('--force-fail-gate');
 
-    const sampleHelp = execSync(`python3 "${samplerScript}" --help`, { encoding: 'utf-8' });
+    const sampleHelp = execSync(`${py} "${samplerScript}" --help`, { encoding: 'utf-8' });
     expect(sampleHelp).toContain('Visual Review Sampler');
     expect(sampleHelp).toContain('--green-loss-path');
     expect(sampleHelp).toContain('--output-csv');
@@ -79,7 +76,7 @@ describe('Green Loss Watch Pipeline & Synthetic Raster Unit Tests', () => {
     fs.writeFileSync(syntheticCellsFile, JSON.stringify(syntheticCells, null, 2), 'utf-8');
 
     // Run green_loss.py against synthetic cells with default threshold 0.10
-    const cmd = `python3 "${greenLossScript}" --cells-path "${syntheticCellsFile}" --model-card "${modelCardPath}" --output-dir "${tempTestDir}" --offline`;
+    const cmd = `${py} "${greenLossScript}" --cells-path "${syntheticCellsFile}" --model-card "${modelCardPath}" --output-dir "${tempTestDir}" --offline`;
     const result = execSync(cmd, { encoding: 'utf-8' });
 
     expect(result).toContain('GREEN LOSS WATCH PIPELINE COMPLETED SUCCESSFULLY');
@@ -123,7 +120,7 @@ describe('Green Loss Watch Pipeline & Synthetic Raster Unit Tests', () => {
     fs.mkdirSync(testFailGateDir, { recursive: true });
 
     const cellsSource = path.join(process.cwd(), 'public', 'data', 'priority', 'cells.json');
-    const cmd = `python3 "${greenLossScript}" --cells-path "${cellsSource}" --model-card "${modelCardPath}" --output-dir "${testFailGateDir}" --force-fail-gate --offline`;
+    const cmd = `${py} "${greenLossScript}" --cells-path "${cellsSource}" --model-card "${modelCardPath}" --output-dir "${testFailGateDir}" --force-fail-gate --offline`;
     execSync(cmd, { encoding: 'utf-8' });
 
     const outputFile = path.join(testFailGateDir, 'green_loss.json');
@@ -168,7 +165,7 @@ describe('Green Loss Watch Pipeline & Synthetic Raster Unit Tests', () => {
     const publicLossFile = path.join(process.cwd(), 'public', 'data', 'priority', 'green_loss.json');
     const sampleCsv = path.join(tempTestDir, 'sample_review_test.csv');
 
-    const cmd = `python3 "${samplerScript}" --green-loss-path "${publicLossFile}" --output-csv "${sampleCsv}" --n-samples 10 --seed 42`;
+    const cmd = `${py} "${samplerScript}" --green-loss-path "${publicLossFile}" --output-csv "${sampleCsv}" --n-samples 10 --seed 42`;
     const stdout = execSync(cmd, { encoding: 'utf-8' });
 
     expect(stdout).toContain('SAMPLED CELLS FOR VISUAL GROUND-TRUTHING');

@@ -2,20 +2,19 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
+import { getPythonCommand, assertPythonScriptExecutable } from '../python-helper';
 
 describe('UrjaSetu Priority Engine Dataset Pipeline Script', () => {
+  const py = getPythonCommand();
   const scriptPath = path.join(process.cwd(), 'scripts', 'pipeline', 'build_dataset.py');
   const testOutputDir = path.join(process.cwd(), 'data', 'pipeline_test_output');
 
   it('verifies build_dataset.py exists and is executable', () => {
-    expect(fs.existsSync(scriptPath)).toBe(true);
-    const stat = fs.statSync(scriptPath);
-    // Check user execute bit
-    expect((stat.mode & 0o111) !== 0).toBe(true);
+    assertPythonScriptExecutable(scriptPath);
   });
 
   it('runs build_dataset.py --help cleanly', () => {
-    const output = execSync(`python3 "${scriptPath}" --help`, { encoding: 'utf-8' });
+    const output = execSync(`${py} "${scriptPath}" --help`, { encoding: 'utf-8' });
     expect(output).toContain('UrjaSetu Priority Engine Dataset Pipeline');
     expect(output).toContain('--bbox');
     expect(output).toContain('--start-year');
@@ -30,7 +29,7 @@ describe('UrjaSetu Priority Engine Dataset Pipeline Script', () => {
       fs.rmSync(testOutputDir, { recursive: true, force: true });
     }
 
-    const cmd = `python3 "${scriptPath}" --offline --output-dir "${testOutputDir}" --pop-source "worldpop_2022_100m" --pop-year 2022 --pop-license "CC-BY 4.0"`;
+    const cmd = `${py} "${scriptPath}" --offline --output-dir "${testOutputDir}" --pop-source "worldpop_2022_100m" --pop-year 2022 --pop-license "CC-BY 4.0"`;
     const execResult = execSync(cmd, { encoding: 'utf-8' });
     expect(execResult).toContain('PIPELINE COMPLETED SUCCESSFULLY');
 

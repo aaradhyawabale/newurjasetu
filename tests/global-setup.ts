@@ -40,20 +40,48 @@ export default async function globalSetup() {
     }
   }
 
-  // Initialize isolated fresh test schema using Prisma CLI db push (if configured for postgres)
-  if (!testDbUrl.startsWith("file:")) {
-    try {
-      execSync(`npx prisma db push --schema=prisma/schema.prisma --skip-generate --accept-data-loss`, {
+  // Initialize isolated fresh SQLite test schema in node_modules/.prisma without modifying production PostgreSQL schema
+  const schemaSrcPath = path.resolve(process.cwd(), "prisma/schema.prisma");
+  const testPrismaDir = path.resolve(process.cwd(), "node_modules/.prisma");
+  const testSchemaPath = path.join(testPrismaDir, "schema.sqlite-test.prisma");
+  const testClientDir = path.join(testPrismaDir, "test-client");
+
+  fs.mkdirSync(testPrismaDir, { recursive: true });
+  const rawSchema = fs.readFileSync(schemaSrcPath, "utf8");
+  const sqliteSchema = rawSchema
+    .replace(/provider\s*=\s*"postgresql"/, 'provider = "sqlite"')
+    .replace(
+      /generator client \{\s*\r?\n\s*provider\s*=\s*"prisma-client-js"/,
+      `generator client {\n  provider = "prisma-client-js"\n  output   = "${testClientDir.replace(/\\/g, "/")}"`
+    );
+
+  const prevSchema = fs.existsSync(testSchemaPath) ? fs.readFileSync(testSchemaPath, "utf8") : null;
+  const schemaChanged = prevSchema !== sqliteSchema || !fs.existsSync(path.join(testClientDir, "index.js"));
+  if (schemaChanged) {
+    fs.writeFileSync(testSchemaPath, sqliteSchema, "utf8");
+  }
+
+  try {
+    const prismaCli = path.resolve(process.cwd(), "node_modules/prisma/build/index.js");
+    if (schemaChanged) {
+      execSync(`"${process.execPath}" "${prismaCli}" generate --schema="${testSchemaPath}"`, {
         env: {
           ...process.env,
           DATABASE_URL: testDbUrl,
         },
         stdio: "pipe",
       });
-    } catch (err: any) {
-      const errorOutput = err.stderr ? err.stderr.toString() : err.message;
-      throw new Error(`[FATAL] Failed to initialize isolated test database schema: ${errorOutput}`);
     }
+    execSync(`"${process.execPath}" "${prismaCli}" db push --schema="${testSchemaPath}" --skip-generate --accept-data-loss`, {
+      env: {
+        ...process.env,
+        DATABASE_URL: testDbUrl,
+      },
+      stdio: "pipe",
+    });
+  } catch (err: any) {
+    const errorOutput = err.stderr ? err.stderr.toString() : err.message;
+    throw new Error(`[FATAL] Failed to initialize isolated test database schema: ${errorOutput}`);
   }
 
   return async () => {

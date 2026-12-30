@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
+import { getPythonCommand, execPythonCode, assertPythonScriptExecutable } from '../python-helper';
 import { 
   isSolarModelCardAvailable, 
   getSolarModelCardSync, 
@@ -10,18 +11,17 @@ import {
 } from '@/server/priority/loader';
 
 describe('Solar Heat Penalty Module: Time-Based Split & Null Handling Tests', () => {
+  const py = getPythonCommand();
   const scriptPath = path.join(process.cwd(), 'scripts', 'pipeline', 'solar_temp_model.py');
   const tempTestDir = path.join(process.cwd(), 'data', 'test_solar_pipeline_synthetic');
   const solarModelCardPath = path.join(process.cwd(), 'public', 'data', 'priority', 'solar_model_card.json');
 
   it('verifies solar_temp_model.py exists and is executable', () => {
-    expect(fs.existsSync(scriptPath)).toBe(true);
-    const stat = fs.statSync(scriptPath);
-    expect((stat.mode & 0o111) !== 0).toBe(true);
+    assertPythonScriptExecutable(scriptPath);
   });
 
   it('displays help documentation with time-based holdout and governance disclaimers', () => {
-    const helpOut = execSync(`python3 "${scriptPath}" --help`, { encoding: 'utf-8' });
+    const helpOut = execSync(`${py} "${scriptPath}" --help`, { encoding: 'utf-8' });
     expect(helpOut).toContain('Solar Heat Penalty');
     expect(helpOut).toContain('--solar-dir');
     expect(helpOut).toContain('--cells-path');
@@ -65,7 +65,7 @@ assert len(test_missing) == 0, "Not all records from test days placed in test se
 print(f"SPLIT_OK: total_days={len(dates)}, train_days={len(train_days)}, test_days={len(test_days)}")
 `;
 
-    const result = execSync(`python3 -c '${pySplitCheck}'`, { encoding: 'utf-8' });
+    const result = execPythonCode(pySplitCheck);
     expect(result).toContain('SPLIT_OK');
     expect(result).toContain('total_days=34');
     expect(result).toContain('test_days=7');
@@ -83,7 +83,7 @@ print(f"SPLIT_OK: total_days={len(dates)}, train_days={len(train_days)}, test_da
 import os, csv
 from scripts.pipeline.solar_temp_model import load_and_merge_plant_data, apply_solar_heat_penalty_to_cells
 
-test_dir = "${tempTestDir}"
+test_dir = "${tempTestDir.replace(/\\/g, "/")}"
 weather_file = os.path.join(test_dir, "Plant_1_Weather_Sensor_Data.csv")
 gen_file = os.path.join(test_dir, "Plant_1_Generation_Data.csv")
 
@@ -113,7 +113,7 @@ assert merged[0]["datetime"] == "2020-05-15 12:00:00"
 print("LOADER_NULL_HANDLING_OK")
 `;
 
-    const nullResult = execSync(`python3 -c '${pyNullCheck}'`, { encoding: 'utf-8' });
+    const nullResult = execPythonCode(pyNullCheck);
     expect(nullResult).toContain('LOADER_NULL_HANDLING_OK');
 
     // Test cell null handling: cell with null LST must have null solar penalty
@@ -127,7 +127,7 @@ test_cells = [
     {"id": "cell_null_lst", "centroid": [73.86, 18.53], "lst_mean": None}
 ]
 
-cells_file = "${tempTestDir}/test_cells.json"
+cells_file = "${tempTestDir.replace(/\\/g, "/")}/test_cells.json"
 with open(cells_file, "w") as f:
     json.dump(test_cells, f)
 
@@ -154,7 +154,7 @@ assert c_valid["solar_penalty_mean"] < 0.0, "Valid hot cell must have negative p
 print("CELL_NULL_HANDLING_OK")
 `;
 
-    const cellNullResult = execSync(`python3 -c '${pyCellNullCheck}'`, { encoding: 'utf-8' });
+    const cellNullResult = execPythonCode(pyCellNullCheck);
     expect(cellNullResult).toContain('CELL_NULL_HANDLING_OK');
 
     // Clean up temporary test directory

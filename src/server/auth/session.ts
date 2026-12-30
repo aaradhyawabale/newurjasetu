@@ -4,9 +4,17 @@ import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "../db/prisma";
 
-const SECRET_KEY = new TextEncoder().encode(
-  process.env.SESSION_SECRET || "urjasetu_fallback_secret_key_32chars_long!"
-);
+const MIN_SESSION_SECRET_LENGTH = 32;
+
+export function getSessionSecretKey(): Uint8Array {
+  const raw = process.env.SESSION_SECRET?.trim() ?? "";
+  if (raw.length < MIN_SESSION_SECRET_LENGTH) {
+    throw new Error(
+      `FATAL: SESSION_SECRET environment variable must be set and at least ${MIN_SESSION_SECRET_LENGTH} characters long.`
+    );
+  }
+  return new TextEncoder().encode(raw);
+}
 
 export const COOKIE_NAME = "urjasetu_session";
 
@@ -26,16 +34,18 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
 }
 
 export async function createSessionToken(payload: SessionPayload): Promise<string> {
+  const secretKey = getSessionSecretKey();
   return new SignJWT({ ...payload })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
     .setExpirationTime("7d")
-    .sign(SECRET_KEY);
+    .sign(secretKey);
 }
 
 export async function verifySessionToken(token: string): Promise<SessionPayload | null> {
+  const secretKey = getSessionSecretKey();
   try {
-    const { payload } = await jwtVerify(token, SECRET_KEY);
+    const { payload } = await jwtVerify(token, secretKey);
     return {
       userId: payload.userId as string,
       email: payload.email as string,

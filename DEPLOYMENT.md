@@ -45,10 +45,10 @@ UrjaSetu is deployed in a high-availability decoupled cloud architecture:
 | :--- | :--- | :--- |
 | `NODE_ENV` | Runtime environment | `production` |
 | `PORT` | Dynamic port bound by Render | Provided automatically by Render (defaults to 10000) |
-| `DATABASE_URL` | Supabase IPv4 Pooler URL | `postgresql://postgres.rlzftahanacfzqsperwr:Urjasetu%40urjasetu@aws-0-ap-southeast-2.pooler.supabase.com:5432/postgres` |
+| `DATABASE_URL` | Supabase IPv4 Pooler URL | `postgresql://<DATABASE_USER>:<DATABASE_PASSWORD>@<SUPABASE_POOLER_HOST>:5432/postgres` |
 | `FRONTEND_URL` | Allowed CORS origin | `https://newurjasetu.vercel.app` |
-| `JWT_SECRET` | Auth token signing secret | *(Configured secure secret)* |
-| `NUGEN_API_KEY` | External GIS / ML API key | *(Configured key)* |
+| `SESSION_SECRET` | Auth token signing secret (minimum 32 chars; server fails fast if unset/short) | `<SESSION_SECRET>` |
+| `NUGEN_API_KEY` | External AI API key | `<NUGEN_API_KEY>` |
 
 ### Vercel Frontend (`newurjasetu`)
 
@@ -56,7 +56,7 @@ UrjaSetu is deployed in a high-availability decoupled cloud architecture:
 | :--- | :--- | :--- |
 | `BACKEND_URL` | Render backend endpoint | `https://urjasetu-backend-gwwc.onrender.com` |
 | `NEXT_PUBLIC_PRIORITY_MODE` | UI feature flag | `true` |
-| `DATABASE_URL` *(optional fallback)* | Supabase Pooler URL | `postgresql://postgres.rlzftahanacfzqsperwr:Urjasetu%40urjasetu@aws-0-ap-southeast-2.pooler.supabase.com:5432/postgres` |
+| `DATABASE_URL` *(optional fallback)* | Supabase Pooler URL | `postgresql://<DATABASE_USER>:<DATABASE_PASSWORD>@<SUPABASE_POOLER_HOST>:5432/postgres` |
 
 ---
 
@@ -64,7 +64,7 @@ UrjaSetu is deployed in a high-availability decoupled cloud architecture:
 
 | Role | Email | Password |
 | :--- | :--- | :--- |
-| **Urban Infrastructure Planner** | `demo@urjasetu.gov.in` | `UrjaSetuDemo2026!` |
+| **Urban Infrastructure Planner** | `demo@urjasetu.gov.in` | *(Set `SEED_DEMO_PASSWORD` before running `prisma/seed.ts`; never commit credentials)* |
 
 ---
 

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { getSessionUser } from "@/server/auth/session";
+import { getSessionUser, requireAuthUser } from "@/server/auth/session";
 import { successResponse, errorResponse, handleRouteError } from "@/server/utils/response";
 import {
   generateCopilotResponse,
@@ -18,9 +18,14 @@ import { globalAIRouteRateLimiter } from "@/server/ai/llm";
 export async function GET(req: NextRequest) {
   const isDiagnostic = req.nextUrl?.searchParams?.get("diagnostic") === "true";
   if (isDiagnostic) {
-    const { runNuGenConnectionDiagnostic } = await import("@/server/ai/diagnostic");
-    const diagnostic = await runNuGenConnectionDiagnostic();
-    return successResponse(diagnostic);
+    try {
+      await requireAuthUser(req);
+      const { runNuGenConnectionDiagnostic } = await import("@/server/ai/diagnostic");
+      const diagnostic = await runNuGenConnectionDiagnostic();
+      return successResponse(diagnostic);
+    } catch (err) {
+      return handleRouteError(err);
+    }
   }
 
   return successResponse({

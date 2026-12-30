@@ -50,25 +50,18 @@ describe("NuGen Copilot API Contract Tests", () => {
     });
   });
 
-  describe("POST /api/copilot/configure Contract", () => {
-    it("rejects missing or empty apiKey with 400 Bad Request", async () => {
+  describe("POST /api/copilot/configure Security Contract", () => {
+    it("rejects unauthenticated requests with 401", async () => {
       const req = new NextRequest("http://localhost:3000/api/copilot/configure", {
         method: "POST",
-        headers: {
-          cookie: `urjasetu_session=${userToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ apiKey: "" }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apiKey: "test-key" }),
       });
       const res = await configurePOST(req);
-      expect(res.status).toBe(400);
-
-      const json = await res.json();
-      expect(json.success).toBe(false);
-      expect(json.error).toBeDefined();
+      expect(res.status).toBe(401);
     });
 
-    it("accepts valid apiKey and returns masked confirmation payload without leaking secret", async () => {
+    it("rejects runtime .env.local mutation with 403 RUNTIME_ENV_MUTATION_DISABLED even when authenticated", async () => {
       const rawKey = "nugen-contract-test-secret-12345";
       const req = new NextRequest("http://localhost:3000/api/copilot/configure", {
         method: "POST",
@@ -82,14 +75,12 @@ describe("NuGen Copilot API Contract Tests", () => {
         }),
       });
       const res = await configurePOST(req);
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(403);
 
       const json = await res.json();
-      expect(json.success).toBe(true);
-      expect(json.data.savedTo).toBe(".env.local");
-      expect(json.data.configuredModel).toBe("meta-llama/Llama-3.2-3B-Instruct");
-      expect(json.data.maskedKey).toContain("...");
-      expect(json.data.maskedKey).not.toContain(rawKey);
+      expect(json.success).toBe(false);
+      expect(json.code).toBe("RUNTIME_ENV_MUTATION_DISABLED");
+      expect(JSON.stringify(json)).not.toContain(rawKey);
     });
   });
 

@@ -153,8 +153,14 @@ async function main() {
   console.log("🌱 Seeding UrjaSetu database with Multi-City Master Plans (Pune, PCMC, Nashik)...");
 
   // 1. Create or retrieve demo user
-  const demoEmail = "demo@urjasetu.gov.in";
-  const passwordHash = await bcrypt.hash("UrjaSetuDemo2026!", 12);
+  const demoEmail = process.env.SEED_DEMO_EMAIL || "demo@urjasetu.gov.in";
+  const demoPassword = process.env.SEED_DEMO_PASSWORD;
+  if (!demoPassword || demoPassword.length < 12) {
+    throw new Error(
+      "SEED_DEMO_PASSWORD environment variable (min 12 chars) is required to run prisma/seed.ts."
+    );
+  }
+  const passwordHash = await bcrypt.hash(demoPassword, 12);
 
   const user = await prisma.user.upsert({
     where: { email: demoEmail },
@@ -173,9 +179,7 @@ async function main() {
   await seedCityScenario(user, "nashik", "Nashik Clean Energy & EV Master Plan 2026");
 
   console.log("\n🎉 Database seeded successfully with Multi-City Master Plans!");
-  console.log(`Demo Credentials:`);
-  console.log(`  Email:    ${demoEmail}`);
-  console.log(`  Password: UrjaSetuDemo2026!`);
+  console.log(`Seeded user email: ${demoEmail} (password set via SEED_DEMO_PASSWORD)`);
 }
 
 main()

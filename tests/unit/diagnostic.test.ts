@@ -18,15 +18,17 @@ describe('NuGen API Connection Diagnostics', () => {
     }
   });
 
-  it('masks API key in diagnostic output and never exposes full secret', async () => {
+  it('never leaks API key substrings or resolved DNS IP addresses in diagnostic output', async () => {
     const fakeKey = 'nugen-dummy-diagnostic-test-key-0000';
     const diag = await runNuGenConnectionDiagnostic(fakeKey);
+    const serialized = JSON.stringify(diag);
 
     expect(diag.auth.keyPresent).toBe(true);
-    expect(diag.auth.keyMasked).toBeDefined();
-    expect(diag.auth.keyMasked).not.toBe(fakeKey);
-    expect(diag.auth.keyMasked).toContain('...');
-    expect(diag.auth.keyMasked?.endsWith(fakeKey.slice(-4))).toBe(true);
+    expect((diag.auth as any).keyMasked).toBeUndefined();
+    expect((diag.dns as any).addresses).toBeUndefined();
+    expect(serialized).not.toContain(fakeKey);
+    expect(serialized).not.toContain('nugen-du');
+    expect(serialized).not.toContain('0000');
   });
 
   it('returns valid structured diagnostic schema', async () => {
