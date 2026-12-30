@@ -135,6 +135,10 @@ export function validateSpatialFeature(feature: {
     };
   }
 
+  // Track every coordinate pair across complex geometries so bounds & WGS84 checks never look only at vertex[0]
+  const allVertices: Array<[number, number]> = [];
+  let hasInvalidVertexCoord = false;
+
   // Extract coordinates and geometry type
   if (feature.geometry) {
     geometryType = feature.geometry.type;
@@ -146,31 +150,85 @@ export function validateSpatialFeature(feature: {
       } else {
         lng = coords[0];
         lat = coords[1];
+        allVertices.push([lng, lat]);
       }
     } else if (feature.geometry.type === 'Polygon') {
       const poly = feature.geometry as Polygon;
       if (!poly.coordinates || poly.coordinates.length === 0 || poly.coordinates[0].length < 4) {
         reasons.push('Polygon must have a closed outer ring with at least 4 coordinates');
       } else {
-        // Check for self-intersections
+        for (const ring of poly.coordinates) {
+          for (const pt of ring) {
+            if (!Array.isArray(pt) || pt.length < 2 || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
+              hasInvalidVertexCoord = true;
+            } else {
+              allVertices.push([pt[0], pt[1]]);
+            }
+          }
+        }
         try {
           const kinks = turf.kinks(turf.feature(poly));
           if (kinks.features.length > 0) {
             reasons.push(`Polygon contains ${kinks.features.length} self-intersecting kink(s)`);
           }
+          const c = turf.centroid(turf.feature(poly)).geometry.coordinates;
+          lng = c[0];
+          lat = c[1];
         } catch {
           reasons.push('Failed to evaluate polygon topology');
+          lng = poly.coordinates[0][0][0];
+          lat = poly.coordinates[0][0][1];
         }
-        // Approximate centroid for bounds check
-        const first = poly.coordinates[0][0];
-        lng = first[0];
-        lat = first[1];
+      }
+    } else if (feature.geometry.type === 'MultiPolygon') {
+      const mpoly = feature.geometry as MultiPolygon;
+      if (!Array.isArray(mpoly.coordinates) || mpoly.coordinates.length === 0) {
+        reasons.push('MultiPolygon must contain at least one polygon');
+      } else {
+        for (let idx = 0; idx < mpoly.coordinates.length; idx++) {
+          const polyCoords = mpoly.coordinates[idx];
+          if (!Array.isArray(polyCoords) || polyCoords.length === 0 || polyCoords[0].length < 4) {
+            reasons.push(`MultiPolygon part #${idx + 1} must have a closed outer ring with at least 4 coordinates`);
+            continue;
+          }
+          for (const ring of polyCoords) {
+            for (const pt of ring) {
+              if (!Array.isArray(pt) || pt.length < 2 || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
+                hasInvalidVertexCoord = true;
+              } else {
+                allVertices.push([pt[0], pt[1]]);
+              }
+            }
+          }
+          try {
+            const kinks = turf.kinks(turf.polygon(polyCoords));
+            if (kinks.features.length > 0) {
+              reasons.push(`MultiPolygon part #${idx + 1} contains ${kinks.features.length} self-intersecting kink(s)`);
+            }
+          } catch {
+            reasons.push(`Failed to evaluate topology of MultiPolygon part #${idx + 1}`);
+          }
+        }
+        try {
+          const c = turf.centroid(turf.feature(mpoly)).geometry.coordinates;
+          lng = c[0];
+          lat = c[1];
+        } catch {
+          reasons.push('Failed to compute MultiPolygon centroid');
+        }
       }
     } else if (feature.geometry.type === 'LineString') {
       const line = feature.geometry as LineString;
       if (!line.coordinates || line.coordinates.length < 2) {
         reasons.push('LineString must have at least 2 coordinate points');
       } else {
+        for (const pt of line.coordinates) {
+          if (!Array.isArray(pt) || pt.length < 2 || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) {
+            hasInvalidVertexCoord = true;
+          } else {
+            allVertices.push([pt[0], pt[1]]);
+          }
+        }
         lng = line.coordinates[0][0];
         lat = line.coordinates[0][1];
       }
@@ -181,15 +239,21 @@ export function validateSpatialFeature(feature: {
     if (Array.isArray(feature.coordinates)) {
       lng = feature.coordinates[0];
       lat = feature.coordinates[1];
+      allVertices.push([lng, lat]);
     } else if (typeof feature.coordinates === 'object') {
       lat = feature.coordinates.lat;
       lng = feature.coordinates.lng;
+      allVertices.push([lng, lat]);
     }
   } else {
     reasons.push('Feature has neither geometry nor coordinates');
   }
 
-  // Coordinate validity
+  if (hasInvalidVertexCoord) {
+    reasons.push('Geometry contains non-finite vertex coordinates');
+  }
+
+  // Coordinate validity across centroid and all vertices
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
     reasons.push('Coordinates must be finite numbers');
   } else {
@@ -201,15 +265,17 @@ export function validateSpatialFeature(feature: {
   if (isPoint && feature.properties) {
     const props = feature.properties;
     if (props.areaSqm !== undefined && props.areaSqm !== null && props.areaSqmProvenance === undefined) {
-      // Area present without provenance on a Point geometry is flagged
       hasFabricatedArea = true;
       reasons.push('Point geometry possesses an area calculation without explicit provenance citation');
     }
   }
 
-  const inPlausibility = isWithinGeographicPlausibilityBox(lat, lng);
+  const allVerticesWithinPlausibility =
+    allVertices.length > 0 &&
+    allVertices.every(([vx, vy]) => Number.isFinite(vx) && Number.isFinite(vy) && isWithinGeographicPlausibilityBox(vy, vx));
+  const inPlausibility = isWithinGeographicPlausibilityBox(lat, lng) && allVerticesWithinPlausibility;
   if (!inPlausibility) {
-    reasons.push(`Coordinates (${lat.toFixed(4)}, ${lng.toFixed(4)}) fall outside Pune geographic plausibility bounds`);
+    reasons.push(`Coordinates (${lat.toFixed(4)}, ${lng.toFixed(4)}) or geometry vertices fall outside Pune geographic plausibility bounds`);
   }
 
   const inCandidate = isPointInsideCandidateBoundary(lat, lng);

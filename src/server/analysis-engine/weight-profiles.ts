@@ -536,10 +536,22 @@ export function validateCriterionWeights(
     };
   }
 
-  // Normalize so sum is exactly 1.0
+  // Normalize so sum is exactly 1.0 (adjust residual onto largest positive weight)
   const normalized: Record<string, number> = {};
+  let roundedSum = 0;
+  let maxKey = criterionIds[0];
+  let maxWeight = -1;
   for (const cid of criterionIds) {
-    normalized[cid] = Math.round((out[cid] / sum) * 1000) / 1000;
+    const val = Math.round((out[cid] / sum) * 10000) / 10000;
+    normalized[cid] = val;
+    roundedSum += val;
+    if (out[cid] > maxWeight) {
+      maxWeight = out[cid];
+      maxKey = cid;
+    }
+  }
+  if (maxKey && Math.abs(1.0 - roundedSum) > 1e-9) {
+    normalized[maxKey] = Math.round((normalized[maxKey] + (1.0 - roundedSum)) * 10000) / 10000;
   }
 
   return { valid: true, normalizedWeights: normalized };

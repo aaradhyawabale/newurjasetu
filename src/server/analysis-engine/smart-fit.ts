@@ -221,6 +221,7 @@ export async function smartFitFootprint(
 
   // 1. Buffer ALL roads by (halfWidth + 0.8m) to strictly guarantee zero carriageway encroachment
   const bufferedRoads: Feature<Polygon | MultiPolygon>[] = [];
+  const bufferWarnings: string[] = [];
   for (const r of roads) {
     const halfW = getRoadHalfWidthM(r.tags);
     for (const ls of r.lineStrings) {
@@ -228,11 +229,16 @@ export async function smartFitFootprint(
         const buf = turf.buffer(ls, (halfW + 0.8) / 1000, { units: "kilometers" });
         if (buf) {
           bufferedRoads.push(buf);
+        } else {
+          bufferWarnings.push(`Empty buffer returned for road "${r.name}" (${r.id}).`);
         }
-      } catch {
-        // Fallback: keep line without buffer if turf buffer fails on degenerate vertices
+      } catch (err: any) {
+        bufferWarnings.push(`Road buffer failed for "${r.name}" (${r.id}): ${err?.message || "geometry error"}`);
       }
     }
+  }
+  if (bufferWarnings.length > 0) {
+    console.warn("[SmartFit] Road buffer warnings:", bufferWarnings);
   }
 
   // 2. Prepare other placement obstacle polygons

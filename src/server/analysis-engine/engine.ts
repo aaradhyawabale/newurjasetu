@@ -896,9 +896,10 @@ export async function runAnalysisEngine(params: {
         }
       }
       if (distM <= 1000) {
-        residentialBldgsCount++;
         if (["commercial", "retail", "office", "industrial"].includes(tags.building)) {
           commercialBldgsCount++;
+        } else {
+          residentialBldgsCount++;
         }
       }
       if (intersectsFootprint) {
@@ -1453,7 +1454,6 @@ export async function runAnalysisEngine(params: {
           }
           break;
 
-        case "utility_power_proximity":
         // EV Infrastructure Gap / Spatial Separation
         case "ev_gap_separation": {
           const gapDist = nearestEvChargerDistM === 9999 ? 2500 : nearestEvChargerDistM;
@@ -1461,13 +1461,16 @@ export async function runAnalysisEngine(params: {
           scoreObj = scoreEvStationSeparation(gapDist);
           if (gapDist >= 1000) {
             supporting.push(
-              `High underserved gap opportunity: nearest existing EV charger is ${Math.round(gapDist)}m away [evd_osm_r1].`
+              `High underserved gap opportunity: nearest mapped OSM EV charger is ${Math.round(gapDist)}m away [evd_osm_r1].`
             );
           } else if (gapDist < 300) {
             risks.push(
-              `Close proximity to existing EV charger (${Math.round(gapDist)}m, ${nearestEvChargerName || "nearby station"}); potential traffic congestion or cannibalization risk [evd_osm_r1].`
+              `Close proximity to existing OSM-mapped EV charger (${Math.round(gapDist)}m, ${nearestEvChargerName || "nearby station"}); potential traffic congestion or cannibalization risk [evd_osm_r1].`
             );
           }
+          warnings.push(
+            "OSM EV charging coverage reflects community-mapped nodes only (omission bias across private/OEM/fleet networks); mapped gaps require municipal operator verification."
+          );
           break;
         }
 
@@ -1490,19 +1493,22 @@ export async function runAnalysisEngine(params: {
 
         // Grid Power Distribution
         case "grid_substation_proximity":
-        case "power_grid_proximity":
+        case "utility_power_proximity":
+        case "power_grid_proximity": {
           metricVal = nearestPowerDistM;
           evidenceIds = ["evd_osm_r2"];
-          if (nearestPowerDistM <= 800) {
+          const optimalPowerM = critDef.id === "grid_substation_proximity" ? 1500 : 500;
+          const acceptablePowerM = critDef.id === "grid_substation_proximity" ? 3000 : 1500;
+          if (nearestPowerDistM <= optimalPowerM) {
             scoreObj = {
               score: 95,
               status: "optimal",
               formattedValue: `${Math.round(nearestPowerDistM)} m to power grid`,
             };
             supporting.push(
-              `Close electrical grid proximity: power infrastructure mapped within ${Math.round(nearestPowerDistM)}m (${nearestPowerName || "Substation/Feeder"}) [evd_osm_r2].`
+              `Close mapped electrical node: OSM power feature within ${Math.round(nearestPowerDistM)}m (${nearestPowerName || "Substation/Feeder"}; <= ${optimalPowerM}m benchmark) [evd_osm_r2].`
             );
-          } else if (nearestPowerDistM <= 2000) {
+          } else if (nearestPowerDistM <= acceptablePowerM) {
             scoreObj = {
               score: 72,
               status: "acceptable",
@@ -1523,12 +1529,11 @@ export async function runAnalysisEngine(params: {
               } away [evd_osm_r2].`
             );
           }
-          if (type === "EV Charging Station") {
-            recommendations.push(
-              "Distribution substation proximity is a physical routing indicator; available transformer headroom and connection sanction must be formally verified with MSEDCL."
-            );
-          }
+          recommendations.push(
+            "Proximity to OSM tags.power features measures physical distance only and does NOT establish transformer headroom, feeder capacity, or grid connection feasibility without MSEDCL sanction."
+          );
           break;
+        }
 
         // Intermodal & transit
         case "intermodal_connectivity":
@@ -1598,8 +1603,9 @@ export async function runAnalysisEngine(params: {
         }
 
         case "impervious_surface_proxy": {
+          const totalBldgs1km = residentialBldgsCount + commercialBldgsCount;
           const impRatio = Math.min(
-            Math.round(((residentialBldgsCount * 140) / (Math.PI * 250000)) * 100),
+            Math.round(((totalBldgs1km * 140) / (Math.PI * 1000 * 1000)) * 100),
             90
           );
           metricVal = impRatio;
@@ -1752,8 +1758,10 @@ export async function runAnalysisEngine(params: {
           break;
 
         default:
-          metricVal = 50;
-          scoreObj = { score: 70, status: "acceptable", formattedValue: "Benchmark met" };
+          isComputed = false;
+          metricVal = null;
+          missingReason = `Criterion "${critDef.id}" is not implemented in this analysis engine version.`;
+          scoreObj = { score: 0, status: "constrained", formattedValue: "Not evaluated" };
           break;
       }
     }

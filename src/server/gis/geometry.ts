@@ -237,11 +237,45 @@ export function computeGeometryDistanceMeters(
       );
     }
 
+    if (geometry.type === "GeometryCollection") {
+      let minDist = Infinity;
+      for (const child of geometry.geometries) {
+        const d = computeGeometryDistanceMeters(pointCoords, child);
+        if (d < minDist) minDist = d;
+      }
+      return Number.isFinite(minDist) ? minDist : 9999;
+    }
+
     const c = turf.centroid(geometry as any);
     return turf.distance(pt, c, { units: "meters" });
-  } catch {
+  } catch (err) {
+    console.warn("[GIS] computeGeometryDistanceMeters failed:", err);
     return 9999;
   }
+}
+
+function collectGeometryVertices(geometry: Geometry): Array<[number, number]> {
+  const pts: Array<[number, number]> = [];
+  if (geometry.type === "Point") {
+    pts.push([geometry.coordinates[0], geometry.coordinates[1]]);
+  } else if (geometry.type === "MultiPoint" || geometry.type === "LineString") {
+    for (const c of geometry.coordinates) pts.push([c[0], c[1]]);
+  } else if (geometry.type === "MultiLineString" || geometry.type === "Polygon") {
+    for (const part of geometry.coordinates) {
+      for (const c of part) pts.push([c[0], c[1]]);
+    }
+  } else if (geometry.type === "MultiPolygon") {
+    for (const poly of geometry.coordinates) {
+      for (const ring of poly) {
+        for (const c of ring) pts.push([c[0], c[1]]);
+      }
+    }
+  } else if (geometry.type === "GeometryCollection") {
+    for (const child of geometry.geometries) {
+      pts.push(...collectGeometryVertices(child));
+    }
+  }
+  return pts;
 }
 
 /**
@@ -258,26 +292,19 @@ export function computeFootprintDistanceToGeometryMeters(
     }
     const ring = footprint.geometry.coordinates[0];
     let minD = Infinity;
-    // Check distance from each footprint corner + center to target geometry
+    // Check distance from each footprint corner to target geometry
     for (let i = 0; i < ring.length - 1; i++) {
       const cornerDist = computeGeometryDistanceMeters([ring[i][0], ring[i][1]], geometry);
       if (cornerDist < minD) minD = cornerDist;
     }
-    // Also check if target geometry vertices are close to footprint edges
-    if (geometry.type === "Point") {
-      const d = computeGeometryDistanceMeters(
-        [geometry.coordinates[0], geometry.coordinates[1]],
-        footprint.geometry
-      );
+    // Check distance from all target geometry vertices (Point, LineString, MultiLineString, Polygon, MultiPolygon) to footprint
+    for (const coord of collectGeometryVertices(geometry)) {
+      const d = computeGeometryDistanceMeters(coord, footprint.geometry);
       if (d < minD) minD = d;
-    } else if (geometry.type === "LineString") {
-      for (const coord of geometry.coordinates) {
-        const d = computeGeometryDistanceMeters([coord[0], coord[1]], footprint.geometry);
-        if (d < minD) minD = d;
-      }
     }
     return minD;
-  } catch {
+  } catch (err) {
+    console.warn("[GIS] computeFootprintDistanceToGeometryMeters failed:", err);
     return 9999;
   }
 }
@@ -370,6 +397,22 @@ export function calculateAccessRoadAlignment(
       let minDist = Infinity;
       for (const coords of roadGeometry.coordinates) {
         if (coords.length >= 2) {
+          const nearest = turf.nearestPointOnLine(turf.lineString(coords), center);
+          const d = turf.distance(center, nearest, { units: "meters" });
+          if (d < minDist) {
+            minDist = d;
+            targetPoint = [nearest.geometry.coordinates[0], nearest.geometry.coordinates[1]];
+          }
+        }
+      }
+    } else if (roadGeometry.type === "Polygon" || roadGeometry.type === "MultiPolygon") {
+      const rings =
+        roadGeometry.type === "Polygon"
+          ? [roadGeometry.coordinates[0]]
+          : roadGeometry.coordinates.map((p) => p[0]);
+      let minDist = Infinity;
+      for (const coords of rings) {
+        if (coords && coords.length >= 2) {
           const nearest = turf.nearestPointOnLine(turf.lineString(coords), center);
           const d = turf.distance(center, nearest, { units: "meters" });
           if (d < minDist) {

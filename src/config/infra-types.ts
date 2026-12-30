@@ -808,7 +808,7 @@ export const INFRASTRUCTURE_TYPES: Record<InfrastructureTypeId, InfrastructureTy
         label: "Catchment Impervious Surface Ratio",
         weight: 0.20,
         unit: "%",
-        benchmark: "High building/road footprint density in 500m catchment generating runoff (NEEDS VERIFICATION)",
+        benchmark: "High building/road footprint density in 1 km catchment generating runoff (NEEDS VERIFICATION)",
         description: "Impervious paved urban surfaces prevent infiltration, producing high stormwater peaks.",
         sourceProvider: "overpass",
       },

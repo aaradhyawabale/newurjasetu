@@ -165,7 +165,9 @@ export function calculateShadedAreaM2(
   shadedPercentage: number;
   unshadedPercentage: number;
   overlapGeom: Feature<Polygon | MultiPolygon> | null;
+  geometryWarnings: string[];
 } {
+  const geometryWarnings: string[] = [];
   const totalAreaM2 = Math.round(turf.area(solarPolygon));
   if (totalAreaM2 <= 0 || shadowPolygons.length === 0) {
     return {
@@ -174,18 +176,28 @@ export function calculateShadedAreaM2(
       shadedPercentage: 0,
       unshadedPercentage: 100,
       overlapGeom: null,
+      geometryWarnings,
     };
   }
 
   // Filter shadows that physically intersect the solar bounding box
   const intersectingShadows: Feature<Polygon>[] = [];
-  for (const shadow of shadowPolygons) {
+  for (let idx = 0; idx < shadowPolygons.length; idx++) {
+    const shadow = shadowPolygons[idx];
     try {
+      const kinks = turf.kinks(shadow);
+      if (kinks.features.length > 0) {
+        geometryWarnings.push(
+          `Shadow polygon #${idx + 1} has ${kinks.features.length} self-intersecting topology kink(s).`
+        );
+      }
       if (turf.booleanIntersects(solarPolygon, shadow)) {
         intersectingShadows.push(shadow);
       }
-    } catch {
-      // Ignore invalid geometry checks
+    } catch (err: any) {
+      geometryWarnings.push(
+        `Shadow polygon #${idx + 1} intersection check failed: ${err?.message || "invalid geometry"}`
+      );
     }
   }
 
@@ -196,6 +208,7 @@ export function calculateShadedAreaM2(
       shadedPercentage: 0,
       unshadedPercentage: 100,
       overlapGeom: null,
+      geometryWarnings,
     };
   }
 
@@ -206,9 +219,13 @@ export function calculateShadedAreaM2(
       const u = turf.union(turf.featureCollection([combinedShadow, intersectingShadows[i]]));
       if (u) {
         combinedShadow = u as Feature<Polygon | MultiPolygon>;
+      } else {
+        geometryWarnings.push(`Shadow union returned empty result at polygon #${i + 1}; overlap deduplication incomplete.`);
       }
-    } catch {
-      // If union encounters topology errors, continue with individual intersection fallback
+    } catch (err: any) {
+      geometryWarnings.push(
+        `Shadow union topology error at polygon #${i + 1}: ${err?.message || "union failed"}`
+      );
     }
   }
 
@@ -222,6 +239,7 @@ export function calculateShadedAreaM2(
         shadedPercentage: 0,
         unshadedPercentage: 100,
         overlapGeom: null,
+        geometryWarnings,
       };
     }
 
@@ -237,14 +255,17 @@ export function calculateShadedAreaM2(
       shadedPercentage,
       unshadedPercentage,
       overlapGeom: intersection as Feature<Polygon | MultiPolygon>,
+      geometryWarnings,
     };
-  } catch {
+  } catch (err: any) {
+    geometryWarnings.push(`Shadow footprint intersection failed: ${err?.message || "intersect error"}`);
     return {
       shadedAreaM2: 0,
       unshadedAreaM2: totalAreaM2,
       shadedPercentage: 0,
       unshadedPercentage: 100,
       overlapGeom: null,
+      geometryWarnings,
     };
   }
 }
