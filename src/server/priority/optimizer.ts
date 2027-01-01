@@ -59,6 +59,70 @@ export interface OptimizeResult {
   message?: string;
 }
 
+// WeakMap cache so repeated slider updates never rebuild the 8,303-entry ID->index Map
+const cellIndexCache = new WeakMap<PriorityCell[], Map<string, number>>();
+function getCellIdMap(cells: PriorityCell[]): Map<string, number> {
+  let map = cellIndexCache.get(cells);
+  if (!map) {
+    map = new Map<string, number>();
+    for (let i = 0; i < cells.length; i++) {
+      map.set(cells[i].id, i);
+    }
+    cellIndexCache.set(cells, map);
+  }
+  return map;
+}
+
+/**
+ * Descending LSD radix sort (10-bit / 1024-bin) on integer keys in [1, 2^30 - 1].
+ * Preserves ascending original index order on ties (identical stability to V8 Array.sort).
+ */
+function sortPositiveIndicesDesc(
+  activeCount: number,
+  maxKey: number,
+  keys: Int32Array,
+  bufA: Int32Array,
+  bufB: Int32Array,
+  counts: Int32Array
+): Int32Array {
+  if (activeCount <= 1) return bufA;
+
+  if (maxKey >= 1073741824) {
+    const arr = Array.from(bufA.subarray(0, activeCount));
+    arr.sort((a, b) => keys[b] - keys[a]);
+    for (let i = 0; i < activeCount; i++) bufA[i] = arr[i];
+    return bufA;
+  }
+
+  let src = bufA;
+  let dst = bufB;
+  const passes = maxKey < 1024 ? 1 : maxKey < 1048576 ? 2 : 3;
+
+  for (let p = 0; p < passes; p++) {
+    const shift = p * 10;
+    counts.fill(0);
+    for (let j = 0; j < activeCount; j++) {
+      counts[(keys[src[j]] >>> shift) & 0x3ff]++;
+    }
+    let pos = 0;
+    for (let b = 1023; b >= 0; b--) {
+      const c = counts[b];
+      counts[b] = pos;
+      pos += c;
+    }
+    for (let j = 0; j < activeCount; j++) {
+      const idx = src[j];
+      const bucket = (keys[idx] >>> shift) & 0x3ff;
+      dst[counts[bucket]++] = idx;
+    }
+    const tmp = src;
+    src = dst;
+    dst = tmp;
+  }
+
+  return src;
+}
+
 /**
  * Greedily selects candidate cells by benefit-per-hectare under a hectare budget constraint.
  * Runs Monte Carlo optimization over the 30 ensemble members to compute robust selection frequency.
@@ -167,111 +231,117 @@ export function optimizeInterventionBudget(
     }
   }
 
-  // Map each candidate cell to its index in the full cell list (for ensemble slicing)
-  const cellIdToIndex = new Map<string, number>();
-  cells.forEach((c, idx) => cellIdToIndex.set(c.id, idx));
+  // Reuse cached index map for full cells list (for ensemble slicing)
+  const cellIdToIndex = getCellIdMap(cells);
 
   // --- Step 1: High-Performance Monte Carlo Simulation over 30 Ensemble Members ---
   const N = candidates.length;
   const candGreenable = new Float32Array(N);
   const candPopMult = new Float32Array(N);
   const candFullIdx = new Int32Array(N);
+  const candMeanCooling = new Float64Array(N);
+  const candHazardInt = new Int32Array(N);
 
   for (let i = 0; i < N; i++) {
     const c = candidates[i];
-    candGreenable[i] = c.greenable_ha!;
+    const gHa = c.greenable_ha!;
+    candGreenable[i] = gHa;
     candPopMult[i] = objective === 'population_weighted' ? ((c.population || 1) / 1000.0) : 1.0;
     candFullIdx[i] = cellIdToIndex.get(c.id) ?? -1;
-  }
-
-  const scores = new Float64Array(N);
-  const order = new Int32Array(N);
-  const memberCounts = new Int32Array(N);
-  const totalRuns = ensembleBuffer ? ENSEMBLE_MEMBERS_PER_CELL : 1;
-
-  for (let m = 0; m < totalRuns; m++) {
-    for (let i = 0; i < N; i++) {
-      order[i] = i;
-      const gHa = candGreenable[i];
-      if (isHazardFallback) {
-        // Hazard-based ranking: people x heat excess per hectare
-        const lstVal = candidates[i].lst_mean ?? 37.0;
-        const heatExcess = Math.max(0.1, (candidates[i] as any).heat_excess_celsius ?? (lstVal - 32.1));
-        const hazard = ((candidates[i].population || 1) * heatExcess) / 1000.0;
-        scores[i] = gHa > 0 ? Number((hazard / gHa).toFixed(4)) : -1;
-      } else {
-        let coolingMember = candidates[i].cooling_mean;
-
-        if (ensembleBuffer && candFullIdx[i] >= 0) {
-          const val = ensembleBuffer[candFullIdx[i] * ENSEMBLE_MEMBERS_PER_CELL + m];
-          if (!Number.isNaN(val)) {
-            coolingMember = val;
-          }
-        }
-
-        if (coolingMember === null || coolingMember <= 0 || gHa <= 0) {
-          scores[i] = -1;
-        } else {
-          const benefit = coolingMember * candPopMult[i];
-          scores[i] = Number((benefit / gHa).toFixed(4));
-        }
-      }
-    }
-
-    // Sort descending by benefit-per-hectare
-    order.sort((a, b) => scores[b] - scores[a]);
-
-    // Greedy knapsack packing under budgetHa
-    let budgetLeft = budgetHa;
-    for (let j = 0; j < N; j++) {
-      const idx = order[j];
-      if (scores[idx] <= 0) break;
-      const gHa = candGreenable[idx];
-      if (gHa <= budgetLeft) {
-        budgetLeft -= gHa;
-        memberCounts[idx]++;
-      }
-    }
-  }
-
-  const memberSelectionCounts = new Map<string, number>();
-  for (let i = 0; i < N; i++) {
-    memberSelectionCounts.set(candidates[i].id, memberCounts[i]);
-  }
-
-  // --- Step 2: Deterministic Baseline Greedy Selection ---
-  for (let i = 0; i < N; i++) {
-    order[i] = i;
-    const c = candidates[i];
-    const gHa = candGreenable[i];
+    candMeanCooling[i] = c.cooling_mean !== null ? c.cooling_mean : -1;
     if (isHazardFallback) {
       const lstVal = c.lst_mean ?? 37.0;
       const heatExcess = Math.max(0.1, (c as any).heat_excess_celsius ?? (lstVal - 32.1));
       const hazard = ((c.population || 1) * heatExcess) / 1000.0;
-      scores[i] = gHa > 0 ? Number((hazard / gHa).toFixed(4)) : -1;
-    } else if (c.cooling_mean === null || c.cooling_mean <= 0 || gHa <= 0) {
-      scores[i] = -1;
-    } else {
-      const benefit = c.cooling_mean * candPopMult[i];
-      scores[i] = Number((benefit / gHa).toFixed(4));
+      candHazardInt[i] = gHa > 0 ? Math.round((hazard / gHa) * 10000) : -1;
     }
   }
 
-  order.sort((a, b) => scores[b] - scores[a]);
+  const scoreInts = new Int32Array(N);
+  const memberCounts = new Int32Array(N);
+  const totalRuns = ensembleBuffer ? ENSEMBLE_MEMBERS_PER_CELL : 1;
+
+  const bufA = new Int32Array(N);
+  const bufB = new Int32Array(N);
+  const radixCounts = new Int32Array(1024);
+
+  for (let m = 0; m < totalRuns; m++) {
+    let activeCount = 0;
+    let maxKey = 0;
+
+    for (let i = 0; i < N; i++) {
+      let sInt = -1;
+      if (isHazardFallback) {
+        sInt = candHazardInt[i];
+      } else {
+        const gHa = candGreenable[i];
+        let coolingMember = candMeanCooling[i];
+        const fIdx = candFullIdx[i];
+        if (ensembleBuffer && fIdx >= 0) {
+          const val = ensembleBuffer[fIdx * ENSEMBLE_MEMBERS_PER_CELL + m];
+          if (!Number.isNaN(val)) {
+            coolingMember = val;
+          }
+        }
+        if (coolingMember > 0 && gHa > 0) {
+          sInt = Math.round(((coolingMember * candPopMult[i]) / gHa) * 10000);
+        }
+      }
+
+      scoreInts[i] = sInt;
+      if (sInt > 0) {
+        bufA[activeCount++] = i;
+        if (sInt > maxKey) maxKey = sInt;
+      }
+    }
+
+    const sortedIndices = sortPositiveIndicesDesc(activeCount, maxKey, scoreInts, bufA, bufB, radixCounts);
+
+    // Greedy knapsack packing under budgetHa
+    let budgetLeft = budgetHa;
+    for (let j = 0; j < activeCount; j++) {
+      const idx = sortedIndices[j];
+      const gHa = candGreenable[idx];
+      if (gHa <= budgetLeft) {
+        budgetLeft -= gHa;
+        memberCounts[idx]++;
+        if (budgetLeft < minGreenable) break;
+      }
+    }
+  }
+
+  // --- Step 2: Deterministic Baseline Greedy Selection ---
+  let baseActiveCount = 0;
+  let baseMaxKey = 0;
+  for (let i = 0; i < N; i++) {
+    let sInt = -1;
+    const gHa = candGreenable[i];
+    if (isHazardFallback) {
+      sInt = candHazardInt[i];
+    } else if (candMeanCooling[i] > 0 && gHa > 0) {
+      sInt = Math.round(((candMeanCooling[i] * candPopMult[i]) / gHa) * 10000);
+    }
+    scoreInts[i] = sInt;
+    if (sInt > 0) {
+      bufA[baseActiveCount++] = i;
+      if (sInt > baseMaxKey) baseMaxKey = sInt;
+    }
+  }
+
+  const baseSorted = sortPositiveIndicesDesc(baseActiveCount, baseMaxKey, scoreInts, bufA, bufB, radixCounts);
 
   let allocatedHa = 0;
   const selectedCells: SelectedCellResult[] = [];
   let rank = 1;
 
-  for (let j = 0; j < N; j++) {
-    const idx = order[j];
-    if (scores[idx] <= 0) break;
+  for (let j = 0; j < baseActiveCount; j++) {
+    const idx = baseSorted[j];
     const cell = candidates[idx];
     const gHa = candGreenable[idx];
     if (allocatedHa + gHa <= budgetHa) {
       allocatedHa += gHa;
       const timesSelected = memberCounts[idx];
-      const selectionFreq = Number((timesSelected / totalRuns).toFixed(2));
+      const selectionFreq = Math.round((timesSelected / totalRuns) * 100) / 100;
 
       selectedCells.push({
         id: cell.id,
@@ -282,18 +352,19 @@ export function optimizeInterventionBudget(
         cooling_p10: isHazardFallback ? null : cell.cooling_p10,
         cooling_p90: isHazardFallback ? null : cell.cooling_p90,
         population: cell.population,
-        benefit_per_ha: scores[idx],
+        benefit_per_ha: scoreInts[idx] / 10000,
         selection_frequency: selectionFreq,
         times_selected_ensemble: timesSelected,
         rank: rank++
       });
+      if (budgetHa - allocatedHa < minGreenable) break;
     }
   }
 
-  // Build full frequency dictionary
+  // Build full frequency dictionary directly without intermediate Map
   const selectionFrequencies: Record<string, number> = {};
-  for (const [cellId, count] of memberSelectionCounts.entries()) {
-    selectionFrequencies[cellId] = Number((count / totalRuns).toFixed(2));
+  for (let i = 0; i < N; i++) {
+    selectionFrequencies[candidates[i].id] = Math.round((memberCounts[i] / totalRuns) * 100) / 100;
   }
 
   return {

@@ -40,13 +40,19 @@ export function isDemoMode(): boolean {
   return FORCE_MOCK || hasMockFallbackOccurred;
 }
 
-// In-memory caches to prevent repeated parsing
+// In-memory caches to prevent repeated parsing and concurrent duplicate fetches
 let cachedCells: Cell[] | null = null;
+let cachedCellsPromise: Promise<Cell[]> | null = null;
 let cachedModelCardPromise: Promise<ModelCard> | null = null;
+let cachedWardSummaryPromise: Promise<WardSummary[]> | null = null;
+let cachedSitesPromise: Promise<Site[]> | null = null;
 
 export function clearClientCaches(): void {
   cachedCells = null;
+  cachedCellsPromise = null;
   cachedModelCardPromise = null;
+  cachedWardSummaryPromise = null;
+  cachedSitesPromise = null;
   hasMockFallbackOccurred = false;
 }
 
@@ -60,7 +66,12 @@ export async function getCells(): Promise<Cell[]> {
     return cachedCells;
   }
 
-  try {
+  if (cachedCellsPromise) {
+    return cachedCellsPromise;
+  }
+
+  cachedCellsPromise = (async (): Promise<Cell[]> => {
+    try {
     const [cellsRes, lossRes] = await Promise.all([
       fetch('/data/priority/cells.json'),
       fetch('/data/priority/green_loss.json').catch(() => null),
@@ -137,10 +148,14 @@ export async function getCells(): Promise<Cell[]> {
     cachedCells = cells;
     return cells;
   } catch (err) {
+    cachedCellsPromise = null;
     throw new Error(
       `Unable to load grid telemetry (/data/priority/cells.json): ${err instanceof Error ? err.message : String(err)}`
     );
   }
+  })();
+
+  return cachedCellsPromise;
 }
 
 export async function getModelCard(): Promise<ModelCard> {
@@ -383,25 +398,34 @@ export async function getWardSummary(): Promise<WardSummary[]> {
     return [...MOCK_WARD_SUMMARIES];
   }
 
-  try {
-    const res = await fetch('/data/priority/ward_summary.json');
-    if (!res.ok) throw new Error(`Ward summary artifact error: ${res.statusText}`);
-    const items = await res.json();
-    if (!Array.isArray(items)) {
-      throw new Error('Invalid ward_summary.json format');
-    }
-
-    return items.map((w: any): WardSummary => ({
-      ward: w.ward,
-      loss_ha: Number(w.total_loss_area_ha.toFixed(2)),
-      loss_pct_of_baseline_green: w.mean_ndvi_drop ? Number((w.mean_ndvi_drop * 100).toFixed(1)) : 0,
-      people_in_loss_cells: w.affected_population ?? null,
-    }));
-  } catch (err) {
-    throw new Error(
-      `Unable to load ward summary: ${err instanceof Error ? err.message : String(err)}`
-    );
+  if (cachedWardSummaryPromise) {
+    return cachedWardSummaryPromise;
   }
+
+  cachedWardSummaryPromise = (async (): Promise<WardSummary[]> => {
+    try {
+      const res = await fetch('/data/priority/ward_summary.json');
+      if (!res.ok) throw new Error(`Ward summary artifact error: ${res.statusText}`);
+      const items = await res.json();
+      if (!Array.isArray(items)) {
+        throw new Error('Invalid ward_summary.json format');
+      }
+
+      return items.map((w: any): WardSummary => ({
+        ward: w.ward,
+        loss_ha: Number(w.total_loss_area_ha.toFixed(2)),
+        loss_pct_of_baseline_green: w.mean_ndvi_drop ? Number((w.mean_ndvi_drop * 100).toFixed(1)) : 0,
+        people_in_loss_cells: w.affected_population ?? null,
+      }));
+    } catch (err) {
+      cachedWardSummaryPromise = null;
+      throw new Error(
+        `Unable to load ward summary: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  })();
+
+  return cachedWardSummaryPromise;
 }
 
 export async function getSites(kind?: 'garden' | 'hospital' | 'corridor'): Promise<Site[]> {
@@ -411,108 +435,116 @@ export async function getSites(kind?: 'garden' | 'hospital' | 'corridor'): Promi
     return MOCK_SITES.filter((s) => s.kind === kind);
   }
 
-  try {
-    const res = await fetch('/api/interventions/candidates');
-    if (!res.ok) throw new Error(`Candidates API error: ${res.statusText}`);
-    const payload = await res.json();
-    const candidates = Array.isArray(payload) ? payload : payload?.candidates;
+  if (!cachedSitesPromise) {
+    cachedSitesPromise = (async (): Promise<Site[]> => {
+      try {
+        const res = await fetch('/api/interventions/candidates');
+        if (!res.ok) throw new Error(`Candidates API error: ${res.statusText}`);
+        const payload = await res.json();
+        const candidates = Array.isArray(payload) ? payload : payload?.candidates;
 
-    if (Array.isArray(candidates) && candidates.length > 0) {
-      const sites: Site[] = candidates
-        .map((c: any, idx: number): Site | null => {
-          const coords = c.geometry?.coordinates;
-          const lat =
-            typeof c.coordinates?.lat === 'number'
-              ? c.coordinates.lat
-              : Array.isArray(coords) && coords.length >= 2
-              ? coords[1]
-              : null;
-          const lng =
-            typeof c.coordinates?.lng === 'number'
-              ? c.coordinates.lng
-              : Array.isArray(coords) && coords.length >= 2
-              ? coords[0]
-              : null;
+        if (Array.isArray(candidates) && candidates.length > 0) {
+          const sites: Site[] = candidates
+            .map((c: any, idx: number): Site | null => {
+              const coords = c.geometry?.coordinates;
+              const lat =
+                typeof c.coordinates?.lat === 'number'
+                  ? c.coordinates.lat
+                  : Array.isArray(coords) && coords.length >= 2
+                  ? coords[1]
+                  : null;
+              const lng =
+                typeof c.coordinates?.lng === 'number'
+                  ? c.coordinates.lng
+                  : Array.isArray(coords) && coords.length >= 2
+                  ? coords[0]
+                  : null;
 
-          if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-            return null;
-          }
+              if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+                return null;
+              }
 
-          let siteKind: 'garden' | 'hospital' | 'corridor' = 'garden';
-          if (
-            c.categoryId === 'PUBLIC_TRANSIT' ||
-            c.categoryId === 'ROAD_CORRIDOR' ||
-            c.categoryId === 'URBAN_GREENING_CORRIDOR' ||
-            c.categoryId === 'SOLAR_CANOPY_EV_COLOCATION'
-          ) {
-            siteKind = 'corridor';
-          } else if (
-            c.categoryId === 'CRITICAL_FACILITY' ||
-            c.categoryId === 'CIVIC_INFRASTRUCTURE' ||
-            c.categoryId === 'COOL_ROOF_FEASIBILITY' ||
-            c.categoryId === 'INTEGRATED_FACILITY_UPGRADE'
-          ) {
-            siteKind = 'hospital';
-          }
+              let siteKind: 'garden' | 'hospital' | 'corridor' = 'garden';
+              if (
+                c.categoryId === 'PUBLIC_TRANSIT' ||
+                c.categoryId === 'ROAD_CORRIDOR' ||
+                c.categoryId === 'URBAN_GREENING_CORRIDOR' ||
+                c.categoryId === 'SOLAR_CANOPY_EV_COLOCATION'
+              ) {
+                siteKind = 'corridor';
+              } else if (
+                c.categoryId === 'CRITICAL_FACILITY' ||
+                c.categoryId === 'CIVIC_INFRASTRUCTURE' ||
+                c.categoryId === 'COOL_ROOF_FEASIBILITY' ||
+                c.categoryId === 'INTEGRATED_FACILITY_UPGRADE'
+              ) {
+                siteKind = 'hospital';
+              }
 
-          const areaHa =
-            typeof c.estimatedTargetAreaM2 === 'number' && Number.isFinite(c.estimatedTargetAreaM2)
-              ? Number((c.estimatedTargetAreaM2 / 10000).toFixed(2))
-              : typeof c.estimatedFootprintM2 === 'number' && Number.isFinite(c.estimatedFootprintM2)
-              ? Number((c.estimatedFootprintM2 / 10000).toFixed(2))
-              : null;
+              const areaHa =
+                typeof c.estimatedTargetAreaM2 === 'number' && Number.isFinite(c.estimatedTargetAreaM2)
+                  ? Number((c.estimatedTargetAreaM2 / 10000).toFixed(2))
+                  : typeof c.estimatedFootprintM2 === 'number' && Number.isFinite(c.estimatedFootprintM2)
+                  ? Number((c.estimatedFootprintM2 / 10000).toFixed(2))
+                  : null;
 
-          const lstMean =
-            typeof c.thermalContext?.surfaceTemperatureCelsius === 'number' &&
-            Number.isFinite(c.thermalContext.surfaceTemperatureCelsius)
-              ? Number(c.thermalContext.surfaceTemperatureCelsius.toFixed(1))
-              : null;
+              const lstMean =
+                typeof c.thermalContext?.surfaceTemperatureCelsius === 'number' &&
+                Number.isFinite(c.thermalContext.surfaceTemperatureCelsius)
+                  ? Number(c.thermalContext.surfaceTemperatureCelsius.toFixed(1))
+                  : null;
 
-          return {
-            id: c.id || `SITE-${idx + 1}`,
-            name: c.name || `Civic Opportunity ${idx + 1}`,
-            kind: siteKind,
-            ward: c.wardOrPrabhag || 'Unknown Ward',
-            lat,
-            lng,
-            area_ha: areaHa,
-            lst_mean: lstMean,
-            population:
-              typeof c.population === 'number' && Number.isFinite(c.population)
-                ? Math.round(c.population)
-                : null,
-            notes:
-              c.statusRationale ||
-              c.rationaleSummary ||
-              c.locationSummary ||
-              'Civic infrastructure candidate screened from spatial registry.',
-            current_shade_pct:
-              typeof c.current_shade_pct === 'number' && Number.isFinite(c.current_shade_pct)
-                ? c.current_shade_pct
-                : null,
-            heat_burden_rank: idx + 1,
-          };
-        })
-        .filter((s): s is Site => s !== null);
+              return {
+                id: c.id || `SITE-${idx + 1}`,
+                name: c.name || `Civic Opportunity ${idx + 1}`,
+                kind: siteKind,
+                ward: c.wardOrPrabhag || 'Unknown Ward',
+                lat,
+                lng,
+                area_ha: areaHa,
+                lst_mean: lstMean,
+                population:
+                  typeof c.population === 'number' && Number.isFinite(c.population)
+                    ? Math.round(c.population)
+                    : null,
+                notes:
+                  c.statusRationale ||
+                  c.rationaleSummary ||
+                  c.locationSummary ||
+                  'Civic infrastructure candidate screened from spatial registry.',
+                current_shade_pct:
+                  typeof c.current_shade_pct === 'number' && Number.isFinite(c.current_shade_pct)
+                    ? c.current_shade_pct
+                    : null,
+                heat_burden_rank: idx + 1,
+              };
+            })
+            .filter((s): s is Site => s !== null);
 
-      // Rank deterministically by observed LST descending when available
-      sites.sort((a, b) => (b.lst_mean ?? -Infinity) - (a.lst_mean ?? -Infinity));
-      sites.forEach((s, i) => {
-        s.heat_burden_rank = i + 1;
-      });
+          // Rank deterministically by observed LST descending when available
+          sites.sort((a, b) => (b.lst_mean ?? -Infinity) - (a.lst_mean ?? -Infinity));
+          sites.forEach((s, i) => {
+            s.heat_burden_rank = i + 1;
+          });
 
-      if (kind) {
-        return sites.filter((s) => s.kind === kind);
+          return sites;
+        }
+
+        return [];
+      } catch (err) {
+        cachedSitesPromise = null;
+        throw new Error(
+          `Unable to load intervention candidate sites: ${err instanceof Error ? err.message : String(err)}`
+        );
       }
-      return sites;
-    }
-
-    return [];
-  } catch (err) {
-    throw new Error(
-      `Unable to load intervention candidate sites: ${err instanceof Error ? err.message : String(err)}`
-    );
+    })();
   }
+
+  const allSites = await cachedSitesPromise;
+  if (kind) {
+    return allSites.filter((s) => s.kind === kind);
+  }
+  return allSites;
 }
 
 export async function compareInterventions(
