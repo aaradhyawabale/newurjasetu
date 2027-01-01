@@ -57,7 +57,7 @@ export const SolarSimulatorPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   // TAB 1: Shadow Simulator State
-  const [selectedSiteId, setSelectedSiteId] = useState<string>('SITE-01');
+  const [selectedSiteId, setSelectedSiteId] = useState<string>('');
   const [dayOfYear, setDayOfYear] = useState<number>(110); // Mid-April (pre-monsoon peak)
   const [hourOfDay, setHourOfDay] = useState<number>(13.5); // 1:30 PM IST
   const [panelTilt, setPanelTilt] = useState<number>(18); // Pune latitude ~18.5°
@@ -203,15 +203,16 @@ export const SolarSimulatorPage: React.FC = () => {
   const activePenaltyCell =
     cells.find((c) => c.id === selectedPenaltyCellId) || rankedPenaltyCells[0];
 
-  const empiricalGamma = solarCard?.gamma_pct_per_c ?? -0.42;
   const datasheetGamma = solarCard?.datasheet_gamma_pct_per_c ?? -0.38;
+  // Physical IEC 61215 / NOCT thermal derating using documented datasheet coefficient (-0.38%/°C)
+  // rather than synthetic SCADA estimates; coupling uncertainty uses documented alpha range [0.2, 0.8]
+  const activeGamma = (solarCard as any)?.is_validated ? (solarCard?.gamma_pct_per_c ?? datasheetGamma) : datasheetGamma;
 
-  // Compute thermal degradation penalty range using alpha and gamma
-  // Penalty % = heat_excess_celsius * alpha * abs(gamma)
   const getCellPenalty = (cell: Cell, userAlpha: number) => {
-    const mid = Math.round(cell.heat_excess_celsius * userAlpha * Math.abs(empiricalGamma) * 10) / 10;
-    const low = Math.round(mid * 0.85 * 10) / 10;
-    const high = Math.round(mid * 1.15 * 10) / 10;
+    const excess = cell?.heat_excess_celsius ?? 0;
+    const mid = Math.round(excess * userAlpha * Math.abs(activeGamma) * 10) / 10;
+    const low = Math.round(excess * 0.2 * Math.abs(activeGamma) * 10) / 10;
+    const high = Math.round(excess * 0.8 * Math.abs(activeGamma) * 10) / 10;
     return { mid, low, high };
   };
 
@@ -221,7 +222,7 @@ export const SolarSimulatorPage: React.FC = () => {
     <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-6">
       <ToolPageHeader
         title="Solar & Shadow Simulator"
-        purpose="Model geometric rooftop shadow footprints throughout the year, and compute solar PV thermal degradation penalties induced by excessive urban surface heat."
+        purpose="Model geometric rooftop shadow footprints throughout the year, and compute solar PV thermal degradation penalties using documented IEC 61215 datasheet temperature coefficients."
         steps={[
           'Use the Shadow Simulator to test seasonal sun angles and obstacle obstruction over rooftop PV arrays.',
           'Switch to Solar Heat Penalty to view rooftop thermal efficiency loss across Pune’s hottest wards.',
@@ -229,11 +230,20 @@ export const SolarSimulatorPage: React.FC = () => {
         ]}
         dataUsed={[
           { label: 'SunCalc Geometric Ephemeris', type: 'Measured' },
-          { label: 'Empirical Thermal Derating (Gamma)', type: 'Modelled' },
+          { label: 'IEC 61215 Datasheet Coefficient (-0.38%/°C)', type: 'Assumed' },
           { label: 'Heat Transfer Coefficient (Alpha)', type: 'Assumed' },
         ]}
         breadcrumbItems={[{ label: 'Solar & Shadow Simulator' }]}
       />
+
+      {((solarCard as any)?.is_validated === false) && (
+        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <span>
+            <strong>Physical Baseline Active (Synthetic SCADA Removed):</strong> v1 SCADA R² claims were synthetic and are disabled; derating calculations use the documented IEC 61215 crystalline-Si temperature coefficient ({datasheetGamma}%/°C) and coupling sensitivity range alpha = 0.2–0.8.
+          </span>
+        </div>
+      )}
 
       {/* Tabs */}
       <Tabs
@@ -707,24 +717,26 @@ export const SolarSimulatorPage: React.FC = () => {
                   <h2 className="text-base font-bold text-[#14212B]">
                     Urban Heat Island Derating: Gamma Comparison
                   </h2>
-                  <TruthChip type="Modelled" label="Gamma (-0.42 %/°C)" compact />
+                  <TruthChip type="Assumed" label={`Gamma (${activeGamma} %/°C)`} compact />
                 </div>
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                  Empirical gamma is derived from two plants over about 34 days; may include effects
-                  beyond cell temperature; compare, do not over-interpret. Standard panel datasheets
-                  test modules inside climate-controlled laminar wind tunnels at Standard Test Conditions (STC 25°C).
+                  {(solarCard as any)?.is_validated
+                    ? 'Empirical gamma is derived from plant telemetry over about 34 days; standard panel datasheets test modules at Standard Test Conditions (STC 25°C).'
+                    : 'Synthetic SCADA regression in v1 was unvalidated and disabled; using standard IEC 61215 crystalline-Si datasheet temperature coefficient (-0.38%/°C at STC 25°C).'}
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100 text-xs">
               <div data-tour="solar-gamma" className="p-2.5 bg-sky-50 rounded-lg">
-                <span className="text-slate-500 block text-[11px]">Data-Derived Gamma</span>
+                <span className="text-slate-500 block text-[11px]">Active Gamma Coefficient</span>
                 <span className="text-lg font-bold font-mono text-sky-900 tabular-nums">
-                  {empiricalGamma} %/°C
+                  {activeGamma} %/°C
                 </span>
                 <span className="text-[10px] text-slate-500 block font-mono">
-                  95% CI: [{solarCard?.gamma_ci_low}, {solarCard?.gamma_ci_high}]
+                  {(solarCard as any)?.is_validated
+                    ? `90% CI: [${solarCard?.gamma_ci_low}, ${solarCard?.gamma_ci_high}]`
+                    : 'Physical IEC 61215 baseline'}
                 </span>
               </div>
 

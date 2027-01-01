@@ -382,7 +382,7 @@ export const HeatPlannerPage: React.FC = () => {
       {/* Tool Page Header */}
       <ToolPageHeader
         title="Heat Intelligence + Budget Planner"
-        purpose="Find the hottest, most crowded places in Pune, set an unbuilt greening budget, and generate a ranked cooling plan defended by 30-seed model ensembles."
+        purpose="Find the hottest, most crowded places in Pune, set an unbuilt greening budget, and generate a ranked cooling plan defended by spatial ensemble sensitivity runs."
         steps={[
           'Examine the 250m heat burden grid to identify thermal hotspots in densely populated wards.',
           'Set available municipal greening hectares (ha) and target vegetation index (NDVI) on the left panel.',
@@ -406,6 +406,17 @@ export const HeatPlannerPage: React.FC = () => {
           </Button>
         }
       />
+
+      {((modelCard as any)?.is_validated === false || modelCard?.held_out_rmse_c === null) && (
+        <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-2.5">
+          <span className="font-bold uppercase tracking-wider px-1.5 py-0.5 bg-amber-200 text-amber-950 rounded text-[10px] shrink-0">
+            Synthetic Prototype (Unvalidated)
+          </span>
+          <span>
+            Current v1 cooling figures derive from synthetic training rows and are <strong>not validated causal °C relief</strong>; use heat-burden ranking as a relative priority guide only. Radiometric LST is skin temperature, not ambient air temperature.
+          </span>
+        </div>
+      )}
 
       {/* 4-Step Progress Strip */}
       <ProgressStrip currentStep={currentStep} onStepClick={handleStepClick} />

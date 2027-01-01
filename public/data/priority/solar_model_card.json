@@ -1,6 +1,8 @@
 {
-  "model_name": "UrjaSetu Empirical Solar Temperature Penalty Model",
+  "model_name": "UrjaSetu Solar Temperature Penalty Prototype (Synthetic SCADA — Unvalidated)",
   "version": "1.0.0",
+  "prototype_status": "synthetic_prototype_unvalidated",
+  "is_validated": false,
   "training_dates": {
     "start_date": "2020-05-15",
     "end_date": "2020-06-17",
@@ -10,17 +12,17 @@
   "dataset_plants": [
     {
       "plant_id": 4135001,
-      "name": "Gandikota Solar Plant 1 (Kadapa District, Andhra Pradesh, India)",
-      "rmse_kw": 20.1,
-      "r2_score": 0.9954,
+      "name": "Gandikota Solar Plant 1 (Synthetic CSV Prototype — NOT measured SCADA)",
+      "rmse_kw": null,
+      "r2_score": null,
       "train_days": 27,
       "test_days": 7
     },
     {
       "plant_id": 4136001,
-      "name": "Gandikota Solar Plant 2 (Kadapa District, Andhra Pradesh, India)",
-      "rmse_kw": 25.19,
-      "r2_score": 0.9947,
+      "name": "Gandikota Solar Plant 2 (Synthetic CSV Prototype — NOT measured SCADA)",
+      "rmse_kw": null,
+      "r2_score": null,
       "train_days": 27,
       "test_days": 7
     }
@@ -41,7 +43,7 @@
       -0.295
     ],
     "datasheet_coefficient_per_celsius": -0.38,
-    "comparison_explanation": "Empirical regression from Gandikota SCADA operational data yields gamma = -0.533%/\u00b0C (90% CI: [-0.744, -0.295]), compared to the standard manufacturer datasheet nominal rating of -0.380%/\u00b0C, reflecting real-world utility operating losses including inverter clipping and balance-of-system thermal bottlenecks.",
+    "comparison_explanation": "SYNTHETIC PROTOTYPE (UNVALIDATED): The -0.533%/°C estimate in v1 was derived from synthetic diurnal weather CSVs rather than measured plant SCADA logs. Use the documented IEC 61215 manufacturer nominal temperature coefficient (-0.380%/°C) as the defensible physical baseline.",
     "coupling_factor_alpha": {
       "default": 0.5,
       "range": [
@@ -53,7 +55,7 @@
     }
   },
   "limitations": [
-    "Trained on 34 days of operational SCADA and weather sensor data (May 15 - June 17, 2020) from two utility-scale solar plants in Gandikota, Kadapa District, Andhra Pradesh, India.",
+    "Synthetic SCADA prototype: v1 CSV inputs in solar_temp_model.py were generated in code; no real SCADA R2 claim is made.",
     "Not Pune-specific: Pune urban microclimates have distinct convective wind patterns, humidity profiles, atmospheric aerosol optical depths, and rooftop boundary layer turbulence.",
     "Relative output loss only: does NOT predict absolute kWh solar generation for Pune cells without site-specific panel tilt, orientation, inverter sizing, and clipping factors.",
     "Surface temperature (LST) is radiometric skin temperature, NOT PV module surface temperature or ambient 2m air temperature."

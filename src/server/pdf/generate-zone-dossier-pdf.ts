@@ -457,6 +457,7 @@ export async function generateZoneDossierPdf(input: ZoneDossierInput): Promise<U
     const blockKm = (modelCard?.metrics as any)?.spatial_block_size_km ?? 2.0;
 
     const modelSpecs = [
+      { label: "Validation Status", value: (modelCard as any)?.is_validated === false ? "SYNTHETIC PROTOTYPE (Unvalidated — Do NOT cite as causal cooling)" : "Validated Spatial-Block Model" },
       { label: "Model Architecture", value: `${modelCard?.model_name || "Spatial Thermal Model"} (${modelCard?.metrics?.ensemble_members || modelCard?.ensemble_members || 0}-member ensemble)` },
       { label: "Training Methodology", value: `${cvFolds}-fold spatial-block cross-validation (~${blockKm}km blocks, ${cvBlocks} blocks)` },
       { label: "Spatial Resolution", value: "100m model training resolution, aggregated to 250m decision grid" },

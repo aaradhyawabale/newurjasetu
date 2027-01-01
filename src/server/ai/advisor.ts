@@ -1049,18 +1049,20 @@ export function executeCompareScenariosTool(args: ToolCompareScenariosArgs) {
 
 export function executeGetModelCardTool() {
   return {
-    model_name: "UrjaSetu Urban Cooling & Heat Burden Priority Engine",
+    model_name: "UrjaSetu Urban Cooling & Heat Burden Priority Engine (Synthetic Prototype - Unvalidated)",
     version: "1.0.0",
-    framework: "30-member spatial-block bootstrap LightGBM ensemble",
+    prototype_status: "synthetic_prototype_unvalidated",
+    is_validated: false,
+    framework: "Standalone Gradient Boosted Trees (350 synthetic training rows; counterfactual cooling is NOT validated causal °C relief)",
     metrics: {
-      spatial_cv_rmse_c: 0.91,
-      held_out_scene_rmse_c: 0.96,
-      mae_c: 0.61,
-      r2: 0.70,
+      spatial_cv_rmse_c: null,
+      held_out_scene_rmse_c: null,
+      mae_c: null,
+      r2: null,
       spatial_blocks: 136,
       ensemble_members: 30,
-      unconstrained_direction_gate_passed: true,
-      negative_response_pct: 95.9,
+      unconstrained_direction_gate_passed: false,
+      note: "Previous v1 artifacts used 350 synthetic rows and cv_rmse * 1.05 holdout placeholders; treat v1 cooling outputs as unvalidated prototype rankings.",
     },
     parameters: {
       baseline_surface_temp_c: 28.5,

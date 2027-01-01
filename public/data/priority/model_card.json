@@ -1,8 +1,10 @@
 {
-  "model_name": "UrjaSetu Urban Cooling & Heat Burden Priority Engine",
+  "model_name": "UrjaSetu Urban Cooling & Heat Burden Priority Engine (Synthetic Prototype - Unvalidated)",
   "version": "1.0.0",
-  "task": "250m Spatial Grid Intervention Prioritization and Ensemble Thermal Cooling Prediction",
-  "framework": "Standalone Gradient Boosted Trees",
+  "prototype_status": "synthetic_prototype_unvalidated",
+  "is_validated": false,
+  "task": "250m Spatial Grid Intervention Prioritization (Synthetic Prototype Baseline — Not Validated Causal Cooling)",
+  "framework": "Standalone Gradient Boosted Trees (350 synthetic training rows; data/models/manifest.json failed diagnostic gate)",
   "created_at": "2024-04-26T00:00:00Z",
   "updated_at": "2026-11-05T06:35:57Z",
   "spatial_resolution": {
@@ -27,8 +29,9 @@
     "spatial_cv_folds": 5,
     "spatial_blocks_count": 136,
     "spatial_block_size_km": 2.0,
-    "held_out_scene_rmse_celsius": 0.96,
-    "held_out_scene_mae_celsius": 0.63,
+    "held_out_scene_rmse_celsius": null,
+    "held_out_scene_mae_celsius": null,
+    "held_out_evaluation_status": "not_evaluated (removed fabricated cv_rmse * 1.05 placeholder)",
     "ensemble_members": 30,
     "coverage_percentage": 98.4
   },

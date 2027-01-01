@@ -220,11 +220,11 @@ export function generateHeatPlannerResponse(
 
   if (isRobustnessQuery) {
     return makeResult(
-      "UrjaSetu evaluates cooling predictions using a 30-member spatial-block bootstrap LightGBM ensemble. The model achieves a Spatial Cross-Validation RMSE of 0.91°C (held-out scene RMSE of 0.96°C) and an R² of 0.70. For every candidate cell, the ensemble outputs an expected mean cooling benefit along with an 80% confidence interval [p10, p90] representing model variance. Robustness reflects the percentage of bootstrap ensemble runs in which a cell is selected under the target budget.",
+      "Notice: The current v1 heat ensemble is a **synthetic prototype (unvalidated)** trained on 350 generated rows and should NOT be interpreted as measured or causal °C cooling. Previously reported held-out RMSE (0.96°C) and SCADA R² claims were removed because they were derived synthetically rather than from an independent unseen satellite scene. Candidate priority rankings reflect radiometric Land Surface Temperature (LST) and imperviousness proxies; real causal °C cooling requires validated interventions and ground sensors.",
       [
-        "What is the model CV RMSE for Pune?",
-        "What do the p10 and p90 confidence bounds mean?",
+        "What is heat burden and how is it calculated?",
         "How are priority zones ranked?",
+        "What is the difference between surface temperature and air temperature?",
       ]
     );
   }
@@ -238,11 +238,11 @@ export function generateHeatPlannerResponse(
 
   if (isQualityGateQuery) {
     return makeResult(
-      "UrjaSetu evaluates physical consistency using an Unconstrained Diagnostic Direction Gate testing whether ∂LST/∂NDVI <= 0 without monotonic constraints. Across Pune's 8,302 grid cells, 95.9% exhibit negative surface temperature response to greening, meeting the pre-registered >= 95.0% threshold. Inside the greening intervention domain (NDVI < 0.65), 100.0% of cells exhibit cooling. The 4.1% non-negative cells are in already saturated vegetation (NDVI >= 0.90) and are excluded from the intervention domain. Quality gate status is PASSED_WITH_EXCLUSIONS.",
+      "Notice: In the v1 prototype artifacts, `data/models/manifest.json` recorded `FAILED_THERMODYNAMIC_DIRECTION` on 350 synthetic rows, contradicting the unchecked gate note in v1 `model_card.json`. Therefore v1 cooling estimates are labelled **Synthetic Prototype (Unvalidated)** and must not be cited as verified causal cooling. Only the v2 pipeline evaluated on real Landsat 8/9 C2 L2 + Sentinel-2 L2A imagery and an independent held-out scene date can promote validated metrics.",
       [
         "What happens if the quality gate fails?",
-        "What is the model CV RMSE for Pune?",
         "How are priority zones ranked?",
+        "What satellite instruments provide the temperature data?",
       ]
     );
   }

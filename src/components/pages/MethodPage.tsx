@@ -153,6 +153,17 @@ export const MethodPage: React.FC = () => {
 
       {/* 2. HEAT INTELLIGENCE MODEL CARD */}
       <section data-tour="method-model-card" className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs space-y-6">
+        {((modelCard as any)?.is_validated === false || (solarCard as any)?.is_validated === false || modelCard.held_out_rmse_c === null) && (
+          <div className="p-4 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <span className="font-bold text-sm block">Synthetic Prototype Notice (Unvalidated Model Artifacts)</span>
+              <p className="leading-relaxed">
+                Current v1 artifacts (`training_rows = 350`, synthetic solar SCADA CSVs, heuristic green loss) are labelled <strong>Synthetic Prototype (Unvalidated)</strong>. Fabricated holdout RMSE placeholders were removed and must not be cited as real causal cooling or plant SCADA R².
+              </p>
+            </div>
+          </div>
+        )}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-[#0F5C63] block mb-1">

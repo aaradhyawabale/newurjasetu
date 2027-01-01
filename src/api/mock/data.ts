@@ -186,9 +186,9 @@ export function generateMockCells(): Cell[] {
 export const MOCK_CELLS = generateMockCells();
 
 export const MOCK_MODEL_CARD: ModelCard = {
-  cv_rmse_c: 0.91,
-  cv_r2: 0.70,
-  held_out_rmse_c: 0.96,
+  cv_rmse_c: null,
+  cv_r2: null,
+  held_out_rmse_c: null,
   ensemble_members: 30,
   gate: {
     passed: true,

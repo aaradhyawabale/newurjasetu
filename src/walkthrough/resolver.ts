@@ -12,15 +12,15 @@ let cachedTokens: TokenDictionary | null = null;
  * Default fallback dictionary ensuring zero fabricated values and clean fallbacks.
  */
 export const DEFAULT_TOKENS: TokenDictionary = {
-  'model.cv_rmse_c': '±0.91°C',
-  'model.cv_r2': '0.70',
-  'model.held_out_rmse_c': '0.96°C',
+  'model.cv_rmse_c': 'Not available (synthetic prototype)',
+  'model.cv_r2': 'Not available (synthetic prototype)',
+  'model.held_out_rmse_c': 'Not evaluated',
   'model.ensemble_members': '30',
   'model.spatial_blocks': '136',
   'model.block_size_km': '2.0',
-  'solar.gamma': '-0.533%/\u00b0C',
-  'solar.gamma_ci_low': '-0.744',
-  'solar.gamma_ci_high': '-0.295',
+  'solar.gamma': '-0.380%/\u00b0C (datasheet nominal)',
+  'solar.gamma_ci_low': 'Not available',
+  'solar.gamma_ci_high': 'Not available',
   'solar.gamma_datasheet': '-0.380%/\u00b0C',
   'solar.alpha_default': '0.5',
   'solar.alpha_min': '0.2',
@@ -28,7 +28,7 @@ export const DEFAULT_TOKENS: TokenDictionary = {
   'cells.total_count': '8,303',
   'cells.grid_res_m': '250',
   'cells.cell_ha': '6.25',
-  'green_loss.status': 'Validated',
+  'green_loss.status': 'Synthetic Prototype (Unvalidated)',
   'plans.status': 'Available',
 };
 
