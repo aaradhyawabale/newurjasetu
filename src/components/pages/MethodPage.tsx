@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0
  * 
  * MethodPage: Method, Quality Gate & Scientific Model Cards
- * Transparent documentation for competition judges and municipal auditors.
+ * Transparent documentation for municipal planners and independent technical reviewers.
  */
 
 import React, { useState, useEffect } from 'react';

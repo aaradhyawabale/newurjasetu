@@ -354,7 +354,7 @@ export const MOCK_SITES: Site[] = [
   },
   {
     id: 'SITE-07',
-    name: 'PCCOE Akurdi Knowledge Corridor',
+    name: 'Akurdi Transit Knowledge Corridor',
     kind: 'corridor',
     ward: 'Aundh',
     lat: 18.6515,

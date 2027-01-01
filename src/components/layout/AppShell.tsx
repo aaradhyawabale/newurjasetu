@@ -17,6 +17,7 @@ import { HeatIntelligenceDashboard } from "../heat/HeatIntelligenceDashboard";
 import { InterventionPlanningWorkspace } from "../interventions/InterventionPlanningWorkspace";
 import { useToast } from "../ui/Toast";
 import { InfrastructureTypeId, INFRASTRUCTURE_TYPES } from "@/config/infra-types";
+import { getCityConfig } from "@/config/cities";
 import { ValidationResult } from "@/server/analysis-engine/validation";
 import { AnalysisReportResult } from "@/server/analysis-engine/engine";
 import { exportPlacementsToGeoJson, downloadJsonFile } from "@/lib/geojson-export";
@@ -64,19 +65,13 @@ export const AppShell: React.FC<AppShellProps> = ({
   const initialIsPcmc = initialScName.includes("pcmc") || initialScName.includes("pimpri");
   const initialIsPune = initialScName.includes("pune") || (!initialIsNashik && !initialIsPcmc);
 
+  const initialCityId = initialIsNashik ? "nashik" : initialIsPcmc ? "pcmc" : "pune";
+  const initialCityCfg = getCityConfig(initialCityId);
+
   const [activeTool, setActiveTool] = useState<string>("EV Charging Station");
   const [activePlacement, setActivePlacement] = useState<any | null>(null);
-  const [locationLabel, setLocationLabel] = useState<string>(
-    initialIsNashik
-      ? "Nashik Urban Study Area (NMC)"
-      : initialIsPcmc
-      ? "Pimpri-Chinchwad Study Area (PCMC)"
-      : "Pune Central Study Area (PMC)"
-  );
-  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>({
-    lat: initialIsNashik ? 19.9975 : initialIsPcmc ? 18.6279 : 18.5204,
-    lng: initialIsNashik ? 73.7898 : initialIsPcmc ? 73.8010 : 73.8567,
-  });
+  const [locationLabel, setLocationLabel] = useState<string>(initialCityCfg.name);
+  const [mapCenter, setMapCenter] = useState<{ lat: number; lng: number }>(initialCityCfg.mapCenter);
 
   // State: Select Area 2-click bounding box
   const [areaStartCorner, setAreaStartCorner] = useState<{ lat: number; lng: number } | null>(null);

@@ -9,8 +9,12 @@ import {
 } from "./types";
 import { normalizeOsmElements } from "./overpass";
 import { calculateDistanceMeters, isPointInPolygon } from "../gis/geometry";
+import { CityId, SUPPORTED_CITIES } from "@/config/cities";
+
+export type { CityId };
 
 let pmcCandidateBoundaryCache: any | null = null;
+const cityBoundaryCache: Record<string, any> = {};
 
 /**
  * Loads the PMC candidate boundary GeoJSON asset.
@@ -19,7 +23,9 @@ let pmcCandidateBoundaryCache: any | null = null;
  */
 export function loadPmcCandidateBoundary(): any | null {
   if (pmcCandidateBoundaryCache) return pmcCandidateBoundaryCache;
-  const candidatePath = path.join(process.cwd(), "src", "data", "boundaries", "pmc_candidate_boundary.geojson");
+  const relPath = SUPPORTED_CITIES.pune.dataPaths.boundaryFile;
+  if (!relPath) return null;
+  const candidatePath = path.join(process.cwd(), ...relPath.split("/"));
   if (!fs.existsSync(candidatePath)) {
     return null;
   }
@@ -38,7 +44,32 @@ export function loadPmcCandidateBoundary(): any | null {
   }
 }
 
-export type CityId = "pune" | "pcmc" | "nashik";
+export function loadCityBoundaryGeoJson(city: CityId): any | null {
+  if (cityBoundaryCache[city]) return cityBoundaryCache[city];
+  const cfg = SUPPORTED_CITIES[city];
+  if (cfg?.dataPaths.boundaryFile) {
+    const filePath = path.join(process.cwd(), ...cfg.dataPaths.boundaryFile.split("/"));
+    if (fs.existsSync(filePath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(filePath, "utf-8"));
+        cityBoundaryCache[city] = parsed;
+        return parsed;
+      } catch (err) {
+        console.warn(`Error reading boundary for ${city}:`, err);
+      }
+    }
+  }
+  try {
+    const snap = loadSnapshot(city);
+    if (snap.studyAreaBoundaryGeoJson) {
+      cityBoundaryCache[city] = snap.studyAreaBoundaryGeoJson;
+      return snap.studyAreaBoundaryGeoJson;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
 
 export interface SnapshotSchema {
   metadata: {
@@ -122,8 +153,10 @@ const snapshotCache: Record<string, SnapshotSchema> = {};
 export function loadSnapshot(city: CityId): SnapshotSchema {
   if (snapshotCache[city]) return snapshotCache[city];
 
-  const filename = `${city}-snapshot.json`;
-  const snapshotPath = path.join(process.cwd(), "src", "data", filename);
+  const relPath = SUPPORTED_CITIES[city]?.dataPaths.snapshotFile;
+  const snapshotPath = relPath
+    ? path.join(process.cwd(), ...relPath.split("/"))
+    : path.join(process.cwd(), "src", "data", `${city}-snapshot.json`);
   if (!fs.existsSync(snapshotPath)) {
     throw new Error(`${city} snapshot file missing at ${snapshotPath}`);
   }

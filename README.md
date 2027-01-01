@@ -1,6 +1,6 @@
 # UrjaSetu — Urban Infrastructure Siting, Solar Reality & Scenario Simulator
 
-UrjaSetu is an explainable, map-based urban infrastructure siting and impact-analysis decision support platform. A planner selects an infrastructure type (Hospital, School, Park, Road, Bridge, Water Canal, Building, Transit Station, Drainage, or Solar Farm), places a pin anywhere on the interactive map, customizes dimensions and type-specific parameters, validates the footprint against mapped OpenStreetMap features, and executes multi-criteria suitability analysis backed by transparent open geospatial data.
+UrjaSetu is an explainable, map-based urban heat intelligence, EV charging siting, and climate infrastructure decision support prototype. A planner selects one of 11 infrastructure profiles (Hospital, School, Park, Road, Bridge, Water Canal, Building, Transit Station, Drainage, Solar Farm, or EV Charging Station), places a pin anywhere inside the supported study area, customizes dimensions and type-specific parameters, validates the footprint against mapped OpenStreetMap features, and executes multi-criteria suitability analysis backed by transparent open geospatial data.
 
 > **DECISION SUPPORT NOTICE**: UrjaSetu is an indicative screening system. It never approves projects, never presents indicative heuristic scores as statutory clearance, and never substitutes for licensed geotechnical, environmental impact, or civil engineering field investigations.
 
@@ -9,7 +9,7 @@ UrjaSetu is an explainable, map-based urban infrastructure siting and impact-ana
 ## 1. Key Capabilities & Engine Features
 
 ### A. Explainable Multi-Criteria Geospatial Siting Engine
-- **Transparent Scorecards**: 10 distinct infrastructure profiles evaluated with domain-specific criteria (arterial road access, terrain slope, flood risk, utility proximity, demand density, hydraulic capacity).
+- **Transparent Scorecards**: 11 distinct infrastructure profiles (including `/ev` Dedicated EV Charging Siting) evaluated with domain-specific criteria (arterial road access, terrain slope, flood risk, utility proximity, demand density, hydraulic capacity, EV charger gap).
 - **Mandatory Constraint Enforcement**: Violations of critical spatial exclusions (railway buffers, waterways, protected land use) trigger overriding penalties preventing unsuitable sites from appearing viable.
 - **Sensitivity Analysis**: Explores score volatility across 4 transparent weight profiles (Balanced, Accessibility-Prioritized, Environmental/Safety-First, Economic/Feasibility-First).
 
@@ -51,9 +51,9 @@ npm install
 # 3. Configure environment variables
 cp .env.example .env
 
-# 4. Initialize Database (Prisma SQLite for local dev & testing)
+# 4. Initialize Database (PostgreSQL in production; Vitest uses isolated prisma/test.db)
 npx prisma generate
-npx prisma db push
+# Note: Only push schema to disposable local/dev databases; never mutate production DB without review.
 
 # 5. Start development server
 npm run dev
@@ -67,9 +67,9 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 | Variable | Description | Default |
 | :--- | :--- | :--- |
-| `DATABASE_URL` | Database connection string | `file:./dev.db` (SQLite) |
-| `SESSION_SECRET` | Secret key for JWT cookie signing | Required string (min 32 chars) |
-| `NEXT_PUBLIC_MAP_STYLE` | Custom vector map style JSON URL (optional) | Raster OSM default |
+| `DATABASE_URL` | PostgreSQL connection string (app) | Required in `.env` |
+| `SESSION_SECRET` | Secret key for HMAC/JWT cookie signing | Required string (min 32 chars) |
+| `NEXT_PUBLIC_MAP_STYLE` | Custom vector map style JSON URL (optional) | OpenFreeMap / OSM fallback |
 | `OVERPASS_API_URL` | Primary OpenStreetMap Overpass interpreter | `https://overpass-api.de/api/interpreter` |
 | `OVERPASS_BACKUP_URL` | Secondary Overpass mirror for failover | `https://overpass.kumi.systems/api/interpreter` |
 | `NOMINATIM_API_URL` | OpenStreetMap Nominatim geocoding base URL | `https://nominatim.openstreetmap.org` |
@@ -86,14 +86,14 @@ NUGEN_BASE_URL="https://api.nugen.in/api/v3"
 NUGEN_MODEL="meta-llama/Llama-3.2-3B-Instruct"
 LLM_PROVIDER="nugen"
 ```
-If credentials are absent, UrjaSetu automatically falls back to its deterministic local GIS engine.
+Authenticated callers may request explicit `fallbackToLocal: true` to use the deterministic local GIS rules engine when cloud credentials are absent or upstream returns an error.
 
 ---
 
 ## 5. Running Tests & Quality Verification
 
 ```bash
-# Run all unit and integration tests (95 tests passing)
+# Run deterministic unit, integration, and security suites (443 deterministic tests across 62 files)
 npm test
 
 # Run ESLint validation
@@ -108,11 +108,11 @@ npm run build
 
 ---
 
-## 6. Jury & Technical Review Demonstration Script
+## 6. Technical Review & Evaluation Walkthrough
 
-To reproduce a live technical evaluation using genuine open datasets:
+To verify a live technical evaluation using open datasets:
 
-1. **Sign In**: Log in or register an account.
+1. **Dedicated EV Siting (`/ev`)**: Click **EV Siting** (or navigate to `/ev`) without forced login. Switch cities (`Pune`, `PCMC`, `Nashik`), inspect the `500 m` and `2 km` search rings + `13` OSM-recorded Pune chargers, click any location or OSM host (`parking`/`fuel`/`commercial`), compare `2–4` sites across the 4 weighting profiles (`Balanced`, `Transit/Retail`, `Highway`, `Equity`), save locally, and export a PDF matching the screen.
 2. **Search Location**: Type `Connaught Place, New Delhi` in the search bar (`Cmd+K`).
 3. **Select Tool**: Click **Hospital** in the left sidebar.
 4. **Place Pin**: Click on the map to place the candidate footprint (e.g. $100\text{m} \times 80\text{m}$).
@@ -154,7 +154,8 @@ newurjasetu/
 │   │   ├── solar/                      # ShadowSimulatorModal & SolarRealityModal
 │   │   └── ui/                         # StatusBadge, ScoreBar, Toast, Drawer
 │   ├── config/
-│   │   └── infra-types.ts              # Complete registry for all 10 infrastructure types
+│   │   ├── cities.ts                  # Canonical multi-city registry (Pune default, PCMC, Nashik)
+│   │   └── infra-types.ts             # Complete registry for all 11 infrastructure types
 │   └── server/
 │       ├── analysis-engine/            # Scoring, validation, sensitivity, weight profiles
 │       ├── gis/                        # Turf.js geodesic geometry & spatial separation
