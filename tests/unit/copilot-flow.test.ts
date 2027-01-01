@@ -4,13 +4,26 @@ import { POST } from "@/app/api/copilot/route";
 import { GET as healthGET } from "@/app/api/copilot/health/route";
 import { nuGenProvider } from "@/server/ai/llm/nugen-provider";
 import { LLMAuthError } from "@/server/ai/llm/types";
+import { prisma } from "@/server/db/prisma";
+import { hashPassword, createSessionToken } from "@/server/auth/session";
 
 describe("Climate Copilot — Verification & LLM Mock Flow", () => {
   const originalKey = process.env.NUGEN_API_KEY;
+  let sessionCookie = "";
 
-  beforeEach(() => {
+  beforeEach(async () => {
     process.env.NUGEN_API_KEY = "nugen-test-valid-key-mock";
     vi.restoreAllMocks();
+    await prisma.user.deleteMany({ where: { email: "copilot-flow-test@example.com" } });
+    const user = await prisma.user.create({
+      data: {
+        email: "copilot-flow-test@example.com",
+        passwordHash: await hashPassword("testPassword123!"),
+        name: "Copilot Flow Tester",
+      },
+    });
+    const token = await createSessionToken({ userId: user.id, email: user.email });
+    sessionCookie = `urjasetu_session=${token}`;
   });
 
   afterEach(() => {
@@ -26,6 +39,7 @@ describe("Climate Copilot — Verification & LLM Mock Flow", () => {
 
     const req = new NextRequest("http://localhost:3000/api/copilot", {
       method: "POST",
+      headers: { cookie: sessionCookie },
       body: JSON.stringify({ message: "hi" }),
     });
 
@@ -52,6 +66,7 @@ describe("Climate Copilot — Verification & LLM Mock Flow", () => {
 
     const req = new NextRequest("http://localhost:3000/api/copilot", {
       method: "POST",
+      headers: { cookie: sessionCookie },
       body: JSON.stringify({ message: "what is heat burden?" }),
     });
 
@@ -79,6 +94,7 @@ describe("Climate Copilot — Verification & LLM Mock Flow", () => {
 
     const req = new NextRequest("http://localhost:3000/api/copilot", {
       method: "POST",
+      headers: { cookie: sessionCookie },
       body: JSON.stringify({
         message: "how should I allocate 20 ha?",
         context: {
@@ -104,26 +120,33 @@ describe("Climate Copilot — Verification & LLM Mock Flow", () => {
     expect(json.degraded).toBeUndefined();
   });
 
-  it("4. mocked 401 returns degraded: true with error LLM_UNAUTHORIZED and does NOT return canned summary as normal reply", async () => {
-    vi.spyOn(nuGenProvider, "complete").mockRejectedValueOnce(
+  it("4. mocked 401 fails explicitly with 401 LLM_UNAUTHORIZED unless fallbackToLocal is explicitly requested", async () => {
+    vi.spyOn(nuGenProvider, "complete").mockRejectedValue(
       new LLMAuthError("NuGen authentication failed (HTTP 401). Verify NUGEN_API_KEY in Render environment variables.")
     );
 
-    const req = new NextRequest("http://localhost:3000/api/copilot", {
+    const strictReq = new NextRequest("http://localhost:3000/api/copilot", {
       method: "POST",
+      headers: { cookie: sessionCookie },
       body: JSON.stringify({ message: "hi" }),
     });
 
-    const res = await POST(req);
-    expect(res.status).toBe(200);
+    const strictRes = await POST(strictReq);
+    expect(strictRes.status).toBe(401);
+    const strictJson = await strictRes.json();
+    expect(strictJson.code).toBe("LLM_UNAUTHORIZED");
 
-    const json = await res.json();
-    expect(json.degraded).toBe(true);
-    expect(json.error).toBe("LLM_UNAUTHORIZED");
-    expect(json.reply).toContain("The AI service is temporarily unavailable. Here is the static scenario summary:");
+    const fallbackReq = new NextRequest("http://localhost:3000/api/copilot", {
+      method: "POST",
+      headers: { cookie: sessionCookie },
+      body: JSON.stringify({ message: "hi", fallbackToLocal: true }),
+    });
 
-    // Verify it is NOT returned as if it were a normal answer
-    expect(json.reply.startsWith("Current optimization scenario:")).toBe(false);
+    const fallbackRes = await POST(fallbackReq);
+    expect(fallbackRes.status).toBe(200);
+    const fallbackJson = await fallbackRes.json();
+    expect(fallbackJson.cloudUnavailable).toBe(true);
+    expect(fallbackJson.engineSource).toBe("local_gis_engine");
   });
 
   it("5. GET /api/copilot/health checks NuGen connectivity", async () => {

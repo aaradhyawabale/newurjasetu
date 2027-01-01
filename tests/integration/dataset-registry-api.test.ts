@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { GET as getDatasets } from '@/app/api/interventions/datasets/route';
 import { GET as getCandidates, POST as postCandidates } from '@/app/api/interventions/candidates/route';
+import { prisma } from '@/server/db/prisma';
+import { hashPassword, createSessionToken } from '@/server/auth/session';
 import { NextRequest } from 'next/server';
 
 describe('Phase 6 Dataset Registry and Dynamic Discovery API Tests', () => {
@@ -70,10 +72,23 @@ describe('Phase 6 Dataset Registry and Dynamic Discovery API Tests', () => {
     );
   });
 
-  it('POST /api/interventions/candidates triggers a fresh dynamic discovery run', async () => {
+  it('POST /api/interventions/candidates triggers a fresh dynamic discovery run when authenticated', async () => {
+    await prisma.user.deleteMany({ where: { email: 'dataset-registry-test@example.com' } });
+    const user = await prisma.user.create({
+      data: {
+        email: 'dataset-registry-test@example.com',
+        passwordHash: await hashPassword('testPassword123!'),
+        name: 'Registry Tester',
+      },
+    });
+    const token = await createSessionToken({ userId: user.id, email: user.email });
+
     const req = new NextRequest('http://localhost:3000/api/interventions/candidates', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        cookie: `urjasetu_session=${token}`,
+      },
       body: JSON.stringify({
         studyAreaId: 'pune-pmc',
         minThermalStressLST: 41.0,

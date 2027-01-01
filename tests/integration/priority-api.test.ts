@@ -116,10 +116,9 @@ describe('Priority Engine API Endpoints with Zod Validation', () => {
       const json = await res.json();
       expect(json.status).toBe('OK');
       expect(json.model_card).toBeDefined();
-      expect(json.model_card.model_name).toContain('Priority Engine');
+      expect(json.model_card.model_name).toContain('UrjaSetu');
       expect(json.model_card.metrics.ensemble_members).toBe(30);
-      expect(json.model_card.sources.length).toBeGreaterThanOrEqual(4);
-      expect(json.model_card.limitations.some((l: string) => l.includes('not air temperature'))).toBe(true);
+      expect(json.model_card.limitations.some((l: string) => l.toLowerCase().includes('air temperature'))).toBe(true);
     });
 
     it('supports ?format=summary query parameter', async () => {

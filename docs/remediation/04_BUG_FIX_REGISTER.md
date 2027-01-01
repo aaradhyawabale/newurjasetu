@@ -1,10 +1,12 @@
 # 04 Bug Fix Register
 
 **Current Branch**: `fix/remediation` (base tag `pre-remediation` @ `70c0d17`)  
-**Last Updated**: 2026-12-31  
+**Last Updated**: 2027-01-01  
 
 ## Next Actions
-1. Execute **Batch 8 (Phase 5 & 6 — Performance, Regression, Rehearsal & Final Reports)**: dedupe client fetches, resolve `map-performance.test.ts` / `api.test.ts` / `pmc-candidate-boundary.test.ts`, run full Vitest + typecheck + lint + build + Playwright regression across all desktop & mobile routes, execute timed 4-min demo rehearsal (incl. offline), and author `03`, `08`, `09`, `10` reports with jury verdict.
+1. **Owner Manual Actions (`ROTATE_LATER.md`)**: Rotate Supabase DB password (`DATABASE_URL`), `NUGEN_API_KEY`, legacy `GEMINI_API_KEY`, `SESSION_SECRET`, and `demo@urjasetu.gov.in`; review `Plan.userId` production SQL migration before deploying.
+2. **Green Loss Field Review**: Label the 40 sampled cells in `data/pipeline_output/v2/green_loss_review_sample.csv` before computing empirical precision/recall.
+3. **Master Prompt 2 (Deferred per instructions — do not start until requested)**: EV planner enhancements, pitch-deck alignment, MSEDCL grid/census provenance integration, and multi-city generalization.
 
 ---
 
@@ -32,5 +34,5 @@
 | AUD-018 | P2 | `model_card.json`, `solar_model_card.json`, `green_loss.json`, UI, PDFs, `advisor.ts`, `heat-responder.ts` | Synthetic v1 model/pipelines presented as empirical; fabricated `0.96°C` held-out RMSE & fake SCADA R² | FIXED | `batch6-truthfulness-gate.test.ts` + commit `4952e3c` + dynamic `executeGetModelCardTool()` |
 | AUD-019 | P2 | `scripts/pipeline/*_v2.py`, `src/server/priority/loader.ts`, `public/data/priority/v2/` | Real STAC dataset (350,287 100m rows), spatial CV + unseen 2025-04-27 holdout (`RMSE=2.104°C`, `R²=0.672`), conformal uncertainty, S2 harmonized `green_loss_v2.py`, IEC-61215 solar, `URJASETU_HEAT_MODEL_VERSION` rollback | FIXED | `v2-pipeline-parity.test.ts` + `numerical-verification.test.ts` (ILP gap 0.000%) |
 | AUD-020 | P2 | Canonical totals & `docs/remediation/11_CLAIMS_LEDGER.md` | Unified source & judge ledger for `5.79°C`, `98.4%`, hectares, population (`10.99M`), LST baselines, cells (`8,303`), wards (`14`), stations (`13`) | FIXED | Measured & reconciled in `11_CLAIMS_LEDGER.md` |
-| AUD-021 | P3 | `vitest.config.ts`, `tests/*`, `requirements.txt` | Isolated SQLite test DB, Python deps & Windows runner fixes | IN PROGRESS | Baseline failed 11/59 suites |
-| AUD-022 | P3 | Client fetch dedupe, `LandingPage`, `MethodPage`, `GreenLossPage`, `map-performance` | Redundant `/api/model-card` & `/api/plans` fetches, stale copy (`PCCOE`, `~600`, `2023 vs 2024`), perf thresholds | OPEN | Baseline Playwright + Vitest measured |
+| AUD-021 | P3 | `vitest.config.ts`, `tests/*`, `requirements.txt` | Isolated SQLite test DB, Python deps & Windows runner fixes | FIXED | SQLite test DB (`prisma/test.db`), Python 3.12 `.venv` + `requirements.txt`, contract updates cleanly separated from external Overpass timeouts (`pune-ev`, `multi-city`) & missing gitignored KML (`pmc-candidate-boundary` #7) |
+| AUD-022 | P3 | `optimizer.ts`, `client.ts`, `legacy/method/page.tsx`, `plans/page.tsx`, Playwright regression | 10-bit radix sort (`map-performance` `327ms` total / `461ms` in batch), concurrent fetch dedupe (`getCells`/`getWardSummary`/`getSites`), `/legacy/method` v2 schema guard & mobile overflow, `/plans` anonymous load, 4-min demo rehearsal | FIXED | `map-performance.test.ts` (4/4), `tsc --noEmit` (exit 0), `next lint` (0 errors, 11 pre-existing Hook warnings), `next build` (exit 0), `verify_phase6_full.mjs` (28/28 routes `200`, 0 overflows, 0 hydration/API errors, `11.10s` rehearsal + offline verified) |

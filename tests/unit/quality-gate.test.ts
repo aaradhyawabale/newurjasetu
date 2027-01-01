@@ -1,9 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
-import { getModelCard } from '@/api/client';
+import { getModelCard, clearClientCaches } from '@/api/client';
+import { GET as getModelCardRoute } from '@/app/api/model-card/route';
+import { clearPriorityCache } from '@/server/priority/loader';
 import { optimizeInterventionBudget, OptimizeOptions } from '@/server/priority/optimizer';
 import { PriorityCell } from '@/server/priority/types';
+import { NextRequest } from 'next/server';
 
 describe('UrjaSetu Model Quality Gate & Integrity Suite', () => {
   const modelCardPath = path.join(process.cwd(), 'public', 'data', 'priority', 'model_card.json');
@@ -143,10 +146,34 @@ describe('UrjaSetu Model Quality Gate & Integrity Suite', () => {
   });
 
   describe('4. Method Page & Client Truthfulness with model_card.json', () => {
+    const origHeatVersion = process.env.URJASETU_HEAT_MODEL_VERSION;
+
+    beforeEach(() => {
+      process.env.URJASETU_HEAT_MODEL_VERSION = 'v1';
+      clearPriorityCache();
+      clearClientCaches();
+      vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString();
+        if (url.startsWith('/api/model-card')) {
+          return getModelCardRoute(new NextRequest(`http://localhost:3000${url}`));
+        }
+        throw new Error(`Unexpected fetch in quality-gate test: ${url}`);
+      });
+    });
+
+    afterEach(() => {
+      if (origHeatVersion === undefined) delete process.env.URJASETU_HEAT_MODEL_VERSION;
+      else process.env.URJASETU_HEAT_MODEL_VERSION = origHeatVersion;
+      clearPriorityCache();
+      clearClientCaches();
+      vi.unstubAllGlobals();
+    });
+
     it('verifies getModelCard() matches public/data/priority/model_card.json metrics', async () => {
       const card = await getModelCard();
       expect(card.cv_rmse_c).toBe(modelCard.metrics.rmse_celsius);
       expect(card.cv_r2).toBe(modelCard.metrics.r2_score);
+      expect(card.held_out_rmse_c).toBeNull();
       expect(card.held_out_rmse_c).toBe(modelCard.metrics.held_out_scene_rmse_celsius);
       expect(card.ensemble_members).toBe(modelCard.metrics.ensemble_members);
       expect(card.gate.passed).toBe(true);

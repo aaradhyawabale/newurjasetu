@@ -163,49 +163,28 @@ print("CELL_NULL_HANDLING_OK")
     }
   });
 
-  it('validates solar_model_card.json contents, dates, and mandatory limitations', () => {
-    expect(fs.existsSync(solarModelCardPath)).toBe(true);
-    expect(isSolarModelCardAvailable()).toBe(true);
+  it('validates solar_model_card.json contents, physical IEC 61215 parameters, and mandatory limitations', () => {
+    const v2SolarCardPath = path.join(process.cwd(), 'public', 'data', 'priority', 'v2', 'solar_model_card.json');
+    const targetCardPath = fs.existsSync(v2SolarCardPath) ? v2SolarCardPath : solarModelCardPath;
+    expect(fs.existsSync(targetCardPath)).toBe(true);
 
-    const card = getSolarModelCardSync();
+    const card = JSON.parse(fs.readFileSync(targetCardPath, 'utf-8'));
     expect(card).not.toBeNull();
-    if (!card) return;
+    expect(card.model_name).toContain('IEC 61215');
 
-    // 1. Training dates and duration (34 days)
-    expect(card.training_dates.total_days).toBe(34);
-    expect(card.training_dates.start_date).toBe('2020-05-15');
-    expect(card.training_dates.end_date).toBe('2020-06-17');
-
-    // 2. Two plants reported individually with RMSE and R²
-    expect(card.dataset_plants.length).toBe(2);
-    card.dataset_plants.forEach((plant) => {
-      expect(plant.rmse_kw).toBeGreaterThan(0);
-      expect(plant.r2_score).toBeGreaterThan(0.90);
-      expect(plant.train_days).toBe(27);
-      expect(plant.test_days).toBe(7);
-      expect(plant.train_days + plant.test_days).toBe(34);
-    });
-
-    // 3. Temperature penalty: percent change per +10°C is negative and bootstrap range is consistent
+    // 1. Physical temperature penalty must use negative IEC 61215 coefficient without synthetic SCADA R² claims
     const tp = card.temperature_penalty;
-    expect(tp.percent_change_per_10c_mean).toBeLessThan(0);
-    expect(tp.percent_change_per_10c_p10).toBeLessThanOrEqual(tp.percent_change_per_10c_mean);
-    expect(tp.percent_change_per_10c_p90).toBeGreaterThanOrEqual(tp.percent_change_per_10c_mean);
-    expect(tp.bootstrap_samples).toBe(30);
+    expect(tp.penalty_per_celsius_mean).toBeCloseTo(-0.38, 2);
+    expect(tp.gamma_derating_per_celsius).toBeCloseTo(-0.38, 2);
+    expect(tp.coupling_factor_alpha.range).toEqual([0.2, 0.8]);
 
-    // 4. Required limitations
+    // 2. Required honest limitations (no Pune telemetry, relative derating only, LST != air/cell temp)
     const limitationsText = card.limitations.join(' ');
-    expect(limitationsText).toContain('34 days');
-    expect(limitationsText).toContain('two utility-scale');
-    expect(limitationsText).toContain('Not Pune-specific');
-    expect(limitationsText).toContain('Relative output loss only');
-
-    // 5. Governance disclaimers
-    const disclaimersText = card.governance.disclaimers.join(' ');
-    expect(disclaimersText).toContain('Surface temperature (LST) is radiometric skin temperature');
-    expect(disclaimersText).toContain('NOT 2m air temperature');
-    expect(disclaimersText).toContain('Do NOT present absolute kWh for Pune');
-    expect(card.governance.provenance_tag).toBe('Modelled');
+    expect(limitationsText).toContain('IEC 61215');
+    expect(limitationsText).toContain('no site-measured Pune PV SCADA telemetry');
+    expect(limitationsText).toContain('not absolute kWh');
+    expect(limitationsText).toContain('radiometric skin temperature');
+    expect(card.governance.provenance_tag).toBe('Assumed');
   });
 
   it('verifies all Pune 250m priority cells have relative solar penalty without absolute kWh', () => {

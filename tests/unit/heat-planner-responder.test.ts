@@ -71,24 +71,26 @@ describe("Heat Planner Deterministic Responder Suite (30+ Intents)", () => {
     expect(res.reply.toLowerCase()).toContain("heat burden");
   });
 
-  // 3. Robustness & Uncertainty
-  it("Intent 3a: explains 30-member bootstrap ensemble", () => {
+  // 3. Robustness & Uncertainty (Truthfulness Contract: v1 prototype disclosed explicitly)
+  it("Intent 3a: discloses synthetic prototype status instead of unvalidated ensemble claims", () => {
     const res = generateLocalCopilotResponse("What is the robustness score and ensemble size?");
     assertCleanResponse(res);
-    expect(res.reply).toContain("30-member");
-    expect(res.reply).toContain("bootstrap");
+    expect(res.reply.toLowerCase()).toContain("synthetic prototype");
+    expect(res.reply.toLowerCase()).toContain("unvalidated");
   });
 
-  it("Intent 3b: reports CV RMSE of 0.91°C", () => {
+  it("Intent 3b: avoids presenting fabricated v1 CV/held-out RMSE figures as empirical metrics", () => {
     const res = generateLocalCopilotResponse("What is the model CV RMSE for Pune?");
     assertCleanResponse(res);
-    expect(res.reply).toContain("0.91°C");
+    expect(res.reply.toLowerCase()).toContain("synthetic prototype");
+    expect(res.reply).not.toContain("0.91°C");
   });
 
-  it("Intent 3c: explains p10 and p90 confidence interval", () => {
+  it("Intent 3c: explains conformal/uncertainty limits without invented confidence percentages", () => {
     const res = generateLocalCopilotResponse("Explain the p10 and p90 confidence interval");
     assertCleanResponse(res);
-    expect(res.reply).toContain("80% confidence interval");
+    expect(res.reply.toLowerCase()).toContain("synthetic prototype");
+    expect(res.reply).not.toContain("80% confidence interval");
   });
 
   // 4. The Four Chips
