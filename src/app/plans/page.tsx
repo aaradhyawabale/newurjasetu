@@ -59,12 +59,22 @@ function PlansPageContent() {
     setLoading(true);
     setError(null);
     try {
+      const meRes = await fetch('/api/auth/me?optional=1');
+      const meJson = meRes.ok ? await meRes.json() : null;
+      if (!meJson?.authenticated) {
+        // Anonymous browser session: skip unauthenticated /api/plans request and use local workspace draft
+        setPlans((prev) => {
+          const existingExtras = prev.filter((p) => p.id !== activePlan.id);
+          return [activePlan as any, ...existingExtras];
+        });
+        return;
+      }
+
       const res = await fetch('/api/plans');
       if (res.ok) {
         const json = await res.json();
         setPlans(json.data || []);
       } else {
-        // Fallback to local active plan for anonymous sessions
         setPlans([activePlan as any]);
       }
     } catch {
@@ -93,22 +103,36 @@ function PlansPageContent() {
   const handleDuplicatePlan = async (planToDup: PlanSummary, e: React.MouseEvent) => {
     e.stopPropagation();
     try {
-      const newPlan = {
+      const meRes = await fetch('/api/auth/me?optional=1');
+      const meJson = meRes.ok ? await meRes.json() : null;
+      if (meJson?.authenticated) {
+        const newPlan = {
+          title: `${planToDup.title} (Copy)`,
+          status: 'Draft',
+          inputsSnapshot: planToDup.inputsSnapshot,
+          outputsSnapshot: planToDup.outputsSnapshot,
+          sections: planToDup.sections,
+          notes: planToDup.notes,
+        };
+        const res = await fetch('/api/plans', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newPlan),
+        });
+        if (res.ok) {
+          fetchPlans();
+          return;
+        }
+      }
+      const localCopy: PlanSummary = {
+        ...planToDup,
+        id: `local_copy_${Date.now()}`,
         title: `${planToDup.title} (Copy)`,
         status: 'Draft',
-        inputsSnapshot: planToDup.inputsSnapshot,
-        outputsSnapshot: planToDup.outputsSnapshot,
-        sections: planToDup.sections,
-        notes: planToDup.notes,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
-      const res = await fetch('/api/plans', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newPlan),
-      });
-      if (res.ok) {
-        fetchPlans();
-      }
+      setPlans((prev) => [...prev, localCopy]);
     } catch {
       // ignore
     }
