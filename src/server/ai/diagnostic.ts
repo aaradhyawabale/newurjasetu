@@ -103,6 +103,7 @@ export async function runNuGenConnectionDiagnostic(
     const pingStart = Date.now();
     const pingRes = await fetch('https://api.nugen.in/api/v3/models/base', {
       method: 'GET',
+      signal: AbortSignal.timeout(3500),
       headers: {
         Authorization: `Bearer ${apiKey}`,
         Accept: 'application/json',
