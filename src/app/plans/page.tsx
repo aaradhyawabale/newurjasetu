@@ -8,7 +8,8 @@
  * List, filter, duplicate, compare, and manage municipal climate action plans.
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { AppLayout } from '@/components/layout/AppLayout';
 import { ToolPageHeader } from '@/components/ui/ToolPageHeader';
 import { TruthChip } from '@/components/ui/TruthChip';
 import { Button } from '@/components/ui/Button';
@@ -27,6 +28,7 @@ import {
   Download,
   GitCompare,
   CheckCircle2,
+  X,
 } from 'lucide-react';
 import Link from 'next/link';
 
@@ -51,8 +53,9 @@ function PlansPageContent() {
   const [error, setError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<'All' | 'Draft' | 'Saved' | 'Forwarded'>('All');
   const [selectedPlanIds, setSelectedPlanIds] = useState<string[]>([]);
+  const [showCompareModal, setShowCompareModal] = useState(false);
 
-  const fetchPlans = async () => {
+  const fetchPlans = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -61,7 +64,7 @@ function PlansPageContent() {
         const json = await res.json();
         setPlans(json.data || []);
       } else {
-        // Fallback to local active plan if API route returns empty or error
+        // Fallback to local active plan for anonymous sessions
         setPlans([activePlan as any]);
       }
     } catch {
@@ -70,11 +73,11 @@ function PlansPageContent() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [activePlan]);
 
   useEffect(() => {
     fetchPlans();
-  }, [activePlan]);
+  }, [fetchPlans]);
 
   const handleDeletePlan = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -211,9 +214,7 @@ function PlansPageContent() {
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => {
-                alert(`Comparing plans: ${selectedPlanIds.join(', ')}`);
-              }}
+              onClick={() => setShowCompareModal(true)}
               icon={<GitCompare className="w-3.5 h-3.5" />}
               className="text-xs"
             >
@@ -254,8 +255,9 @@ function PlansPageContent() {
             const sections = typeof p.sections === 'string' ? JSON.parse(p.sections || '{}') : p.sections || {};
             const zonesCount = sections.zones?.length || 0;
             const interventionsCount = sections.interventions?.length || 0;
-            const shadingCount = (sections.shading?.length || 0) + (sections.infrastructure?.length || 0);
-            const totalItems = zonesCount + interventionsCount + shadingCount;
+            const shadingCount = sections.shading?.length || 0;
+            const infraCount = sections.infrastructure?.length || 0;
+            const lossCount = sections.loss?.length || 0;
             const isSelected = selectedPlanIds.includes(p.id);
 
             return (
@@ -307,18 +309,26 @@ function PlansPageContent() {
                   </div>
 
                   {/* Portfolio Sections Badges */}
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100 text-center">
+                  <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-slate-100 text-center">
                     <div className="p-2 bg-slate-50 rounded-lg">
                       <span className="text-[10px] text-slate-400 block font-medium">Zones</span>
                       <span className="font-mono font-bold text-slate-800 text-xs">{zonesCount}</span>
                     </div>
                     <div className="p-2 bg-slate-50 rounded-lg">
-                      <span className="text-[10px] text-slate-400 block font-medium">Packages</span>
+                      <span className="text-[10px] text-slate-400 block font-medium">Options</span>
                       <span className="font-mono font-bold text-slate-800 text-xs">{interventionsCount}</span>
                     </div>
                     <div className="p-2 bg-slate-50 rounded-lg">
-                      <span className="text-[10px] text-slate-400 block font-medium">Solar/Infra</span>
+                      <span className="text-[10px] text-slate-400 block font-medium">Solar</span>
                       <span className="font-mono font-bold text-slate-800 text-xs">{shadingCount}</span>
+                    </div>
+                    <div className="p-2 bg-slate-50 rounded-lg">
+                      <span className="text-[10px] text-slate-400 block font-medium">Infra</span>
+                      <span className="font-mono font-bold text-slate-800 text-xs">{infraCount}</span>
+                    </div>
+                    <div className="p-2 bg-slate-50 rounded-lg">
+                      <span className="text-[10px] text-slate-400 block font-medium">Loss</span>
+                      <span className="font-mono font-bold text-slate-800 text-xs">{lossCount}</span>
                     </div>
                   </div>
 
@@ -390,6 +400,121 @@ function PlansPageContent() {
           Read Method Card &rarr;
         </Link>
       </div>
+
+      {/* Portfolio Comparison Modal */}
+      {showCompareModal && selectedPlanIds.length >= 2 && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-label="Compare Municipal Plan Portfolios"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div className="flex items-center gap-2">
+                <GitCompare className="w-4 h-4 text-[#0F5C63]" />
+                <h2 className="text-sm font-bold text-slate-900">
+                  Portfolio Comparison ({selectedPlanIds.length} Selected Plans)
+                </h2>
+              </div>
+              <button
+                onClick={() => setShowCompareModal(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 cursor-pointer"
+                aria-label="Close comparison"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 overflow-auto">
+              <table className="w-full text-xs text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-500">
+                    <th className="py-2 pr-3 font-semibold">Metric</th>
+                    {plans
+                      .filter((p) => selectedPlanIds.includes(p.id))
+                      .map((p) => (
+                        <th key={p.id} className="py-2 px-3 font-bold text-slate-900">
+                          {p.title}
+                        </th>
+                      ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 font-mono">
+                  {[
+                    { label: 'Status', render: (p: PlanSummary) => p.status },
+                    {
+                      label: 'Budget Target (ha)',
+                      render: (p: PlanSummary) => {
+                        const inp = typeof p.inputsSnapshot === 'string' ? JSON.parse(p.inputsSnapshot || '{}') : p.inputsSnapshot || {};
+                        return inp.budgetHa !== undefined ? `${inp.budgetHa} ha` : 'N/A';
+                      },
+                    },
+                    {
+                      label: 'Target NDVI',
+                      render: (p: PlanSummary) => {
+                        const inp = typeof p.inputsSnapshot === 'string' ? JSON.parse(p.inputsSnapshot || '{}') : p.inputsSnapshot || {};
+                        return inp.targetNdvi !== undefined ? String(inp.targetNdvi) : 'N/A';
+                      },
+                    },
+                    {
+                      label: 'Ward Scope',
+                      render: (p: PlanSummary) => {
+                        const inp = typeof p.inputsSnapshot === 'string' ? JSON.parse(p.inputsSnapshot || '{}') : p.inputsSnapshot || {};
+                        return inp.ward || 'All Wards';
+                      },
+                    },
+                    {
+                      label: 'Priority Zones',
+                      render: (p: PlanSummary) => {
+                        const sec = typeof p.sections === 'string' ? JSON.parse(p.sections || '{}') : p.sections || {};
+                        return String(sec.zones?.length || 0);
+                      },
+                    },
+                    {
+                      label: 'Interventions',
+                      render: (p: PlanSummary) => {
+                        const sec = typeof p.sections === 'string' ? JSON.parse(p.sections || '{}') : p.sections || {};
+                        return String(sec.interventions?.length || 0);
+                      },
+                    },
+                    {
+                      label: 'Solar / Shading',
+                      render: (p: PlanSummary) => {
+                        const sec = typeof p.sections === 'string' ? JSON.parse(p.sections || '{}') : p.sections || {};
+                        return String(sec.shading?.length || 0);
+                      },
+                    },
+                    {
+                      label: 'Infrastructure Upgrades',
+                      render: (p: PlanSummary) => {
+                        const sec = typeof p.sections === 'string' ? JSON.parse(p.sections || '{}') : p.sections || {};
+                        return String(sec.infrastructure?.length || 0);
+                      },
+                    },
+                    {
+                      label: 'Green Loss Restoration',
+                      render: (p: PlanSummary) => {
+                        const sec = typeof p.sections === 'string' ? JSON.parse(p.sections || '{}') : p.sections || {};
+                        return String(sec.loss?.length || 0);
+                      },
+                    },
+                  ].map((row) => (
+                    <tr key={row.label}>
+                      <td className="py-2.5 pr-3 font-sans font-semibold text-slate-700">{row.label}</td>
+                      {plans
+                        .filter((p) => selectedPlanIds.includes(p.id))
+                        .map((p) => (
+                          <td key={p.id} className="py-2.5 px-3 text-slate-800">
+                            {row.render(p)}
+                          </td>
+                        ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
@@ -397,7 +522,9 @@ function PlansPageContent() {
 export default function PlansPage() {
   return (
     <React.Suspense fallback={<div className="p-8 text-center text-slate-500">Loading plans portfolio...</div>}>
-      <PlansPageContent />
+      <AppLayout>
+        <PlansPageContent />
+      </AppLayout>
     </React.Suspense>
   );
 }

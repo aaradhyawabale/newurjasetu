@@ -71,9 +71,9 @@ export default function MethodPage() {
   } = modelCard;
 
   return (
-    <main className="min-h-screen bg-stone-950 text-stone-100 font-sans selection:bg-emerald-500/30 pb-24">
+    <main className="min-h-screen bg-stone-950 text-stone-100 font-sans selection:bg-emerald-500/30 pb-24 overflow-x-hidden">
       {/* 1. Header Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-stone-950/90 backdrop-blur-md border-b border-stone-800 px-4 lg:px-8 py-3.5 flex items-center justify-between shadow-lg">
+      <header className="sticky top-0 z-40 bg-stone-950/90 backdrop-blur-md border-b border-stone-800 px-3 sm:px-4 lg:px-8 py-3.5 flex items-center justify-between gap-2 shadow-lg min-w-0">
         <div className="flex items-center gap-3">
           <Link
             href="/"
@@ -429,7 +429,7 @@ export default function MethodPage() {
             <p>
               Urban surface heat creates an efficiency penalty on photovoltaic generation. Rather than assuming an uncalibrated 1:1 coupling with surface skin temperature, UrjaSetu models PV loss via:
             </p>
-            <div className="p-3 bg-stone-950 rounded-lg border border-stone-800 font-mono text-center text-amber-300 font-bold">
+            <div className="p-3 bg-stone-950 rounded-lg border border-stone-800 font-mono text-center text-amber-300 font-bold break-words">
               Solar Output Penalty (%) = γ × α × heat_excess
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-[11px]">

@@ -9,6 +9,9 @@ export async function GET(req: NextRequest) {
   try {
     const session = await getSessionUser(req);
     if (!session) {
+      if (req.nextUrl.searchParams.get("optional") === "1") {
+        return successResponse({ authenticated: false, user: null });
+      }
       return errorResponse("Not authenticated", "UNAUTHORIZED", 401);
     }
 

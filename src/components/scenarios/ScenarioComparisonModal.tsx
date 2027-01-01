@@ -36,6 +36,7 @@ import {
 } from "lucide-react";
 import { ScenarioComparisonResult, CandidateSummary } from "@/server/scenarios/types";
 import { StatusBadge } from "../ui/StatusBadge";
+import { useToast } from "../ui/Toast";
 
 interface ScenarioComparisonModalProps {
   isOpen: boolean;
@@ -132,6 +133,7 @@ export const ScenarioComparisonModal: React.FC<ScenarioComparisonModalProps> = (
   selectedPlacementIds,
   onSelectCandidateLocation,
 }) => {
+  const { showToast } = useToast();
   const [comparison, setComparison] = useState<ScenarioComparisonResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -205,7 +207,7 @@ export const ScenarioComparisonModal: React.FC<ScenarioComparisonModalProps> = (
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err: any) {
-      alert("Failed to export PDF: " + err.message);
+      showToast("Failed to export PDF: " + err.message, "error");
     } finally {
       setIsExportingPdf(false);
     }

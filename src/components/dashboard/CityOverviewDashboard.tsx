@@ -157,7 +157,7 @@ export const CityOverviewDashboard: React.FC<CityOverviewDashboardProps> = ({
         />
         <StatCard
           label="Population in Study Area"
-          value={metrics.totalPop.toLocaleString()}
+          value={metrics.totalPop.toLocaleString('en-IN')}
           unit="residents"
           provenance="Measured"
           subtext={`Across ${metrics.count} active 250m spatial cells`}
@@ -324,7 +324,7 @@ export const CityOverviewDashboard: React.FC<CityOverviewDashboardProps> = ({
                       {w.avgLst}°C
                     </td>
                     <td className="py-2.5 font-mono text-slate-400">
-                      {w.population.toLocaleString()}
+                      {w.population.toLocaleString('en-IN')}
                     </td>
                     <td className="py-2.5 text-right">
                       <button
@@ -361,7 +361,7 @@ export const CityOverviewDashboard: React.FC<CityOverviewDashboardProps> = ({
                 <span className="font-bold text-emerald-400 block mb-1">
                   1. Peak Vulnerability Concentration
                 </span>
-                {metrics.topWards[0]?.ward || "Kasba Vishrambaugwada"} exhibits highest heat burden ({metrics.topWards[0]?.avgBurden || 8.2}), where dense built-up surfaces elevate surface temperature to {metrics.topWards[0]?.avgLst || 42}°C over {metrics.topWards[0]?.population.toLocaleString() || 50000} residents.
+                {metrics.topWards[0]?.ward || "Kasba Vishrambaugwada"} exhibits highest heat burden ({metrics.topWards[0]?.avgBurden || 8.2}), where dense built-up surfaces elevate surface temperature to {metrics.topWards[0]?.avgLst || 42}°C over {metrics.topWards[0]?.population.toLocaleString('en-IN') || '50,000'} residents.
               </div>
 
               <div className="p-3 rounded-lg bg-slate-950/70 border border-slate-800">

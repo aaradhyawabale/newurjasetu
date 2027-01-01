@@ -45,6 +45,7 @@ export interface MapViewProps {
 
 // Basemap style URLs: OpenFreeMap Positron (vector/json) by default, or env override
 const POSITRON_STYLE_URL =
+  process.env.NEXT_PUBLIC_MAP_STYLE ||
   process.env.NEXT_PUBLIC_MAP_STYLE_URL ||
   (typeof window !== 'undefined' && (window as any).VITE_MAP_STYLE_URL) ||
   'https://tiles.openfreemap.org/styles/positron';

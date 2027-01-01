@@ -119,9 +119,16 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Detect session once without adding a login wall
   useEffect(() => {
     let active = true;
-    fetch('/api/auth/me', { credentials: 'include' })
-      .then((res) => {
-        if (active) setIsAuthenticated(res.ok);
+    fetch('/api/auth/me?optional=1', { credentials: 'include' })
+      .then(async (res) => {
+        if (!res.ok) {
+          if (active) setIsAuthenticated(false);
+          return;
+        }
+        const json = await res.json().catch(() => null);
+        if (active) {
+          setIsAuthenticated(Boolean(json?.user) && json?.authenticated !== false);
+        }
       })
       .catch(() => {
         if (active) setIsAuthenticated(false);
@@ -189,7 +196,10 @@ export const PlanProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const stepCompleteness = useMemo(() => ({
     step1: plan.sections.zones.length > 0,
     step2: plan.sections.interventions.length > 0,
-    step3: plan.sections.shading.length > 0 || plan.sections.infrastructure.length > 0,
+    step3:
+      plan.sections.shading.length > 0 ||
+      plan.sections.infrastructure.length > 0 ||
+      plan.sections.loss.length > 0,
     step4: plan.sections.zones.length > 0, // ready for forward when zones are selected
   }), [plan.sections]);
 

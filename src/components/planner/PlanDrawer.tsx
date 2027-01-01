@@ -118,10 +118,10 @@ export const PlanDrawer: React.FC = () => {
     },
     {
       num: 3,
-      title: 'Check Solar & Infrastructure',
+      title: 'Check Solar, Loss & Infrastructure',
       route: '/solar',
       done: stepCompleteness.step3,
-      items: plan.sections.shading.length + plan.sections.infrastructure.length,
+      items: plan.sections.shading.length + plan.sections.infrastructure.length + plan.sections.loss.length,
       warning: null,
     },
     {
@@ -392,6 +392,76 @@ export const PlanDrawer: React.FC = () => {
                             </div>
                             <button
                               onClick={() => removeItem('shading', item.id)}
+                              className="p-1 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
+                              title="Remove from plan"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Section 4: Infrastructure Upgrades */}
+                  {plan.sections.infrastructure.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                        <span className="flex items-center gap-1.5">
+                          <Building className="w-3.5 h-3.5 text-sky-600" />
+                          Infrastructure Upgrades ({plan.sections.infrastructure.length})
+                        </span>
+                        <TruthChip type="Measured" compact />
+                      </div>
+                      <div className="space-y-1.5">
+                        {plan.sections.infrastructure.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between text-xs"
+                          >
+                            <div>
+                              <div className="font-semibold text-slate-800">{item.title}</div>
+                              {item.subtitle && (
+                                <div className="text-[11px] text-slate-500">{item.subtitle}</div>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => removeItem('infrastructure', item.id)}
+                              className="p-1 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
+                              title="Remove from plan"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Section 5: Vegetation Loss Restoration */}
+                  {plan.sections.loss.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                        <span className="flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                          Vegetation Loss Restoration ({plan.sections.loss.length})
+                        </span>
+                        <TruthChip type="Measured" compact />
+                      </div>
+                      <div className="space-y-1.5">
+                        {plan.sections.loss.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-2.5 bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-between text-xs"
+                          >
+                            <div>
+                              <div className="font-semibold text-slate-800">{item.title}</div>
+                              {item.subtitle && (
+                                <div className="text-[11px] text-slate-500">{item.subtitle}</div>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => removeItem('loss', item.id)}
                               className="p-1 text-slate-400 hover:text-red-600 transition-colors cursor-pointer"
                               title="Remove from plan"
                             >

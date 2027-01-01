@@ -371,7 +371,7 @@ export const SiteFooter: React.FC = () => {
             UrjaSetu · Pune Heat Intelligence &amp; Climate Action Platform
           </p>
           <p className="mt-1 text-slate-500">
-            Built for the Indradhanu - PCCOE International Grand Challenge 2026 - AI for Climate Change (SDG 13).
+            Open Urban Climate Intelligence &amp; Municipal Decision-Support Prototype (SDG 13).
           </p>
         </div>
 

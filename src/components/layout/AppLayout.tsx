@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import { SiteHeader, SiteFooter, DemoBanner } from '@/components/layout/SiteLayout';
 import { isDemoMode } from '@/api/client';
-import { PlanProvider } from '@/context/PlanContext';
 import { PlanDrawer } from '@/components/planner/PlanDrawer';
 import { FirstVisitBanner } from '@/walkthrough/engine/FirstVisitBanner';
 
@@ -47,15 +46,13 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <PlanProvider>
-      <div className="min-h-screen flex flex-col bg-[#FAFAF7] text-[#14212B] overflow-x-hidden">
-        {showDemo && <DemoBanner />}
-        <FirstVisitBanner />
-        <SiteHeader />
-        <div className="flex-1">{children}</div>
-        <SiteFooter />
-        <PlanDrawer />
-      </div>
-    </PlanProvider>
+    <div className="min-h-screen flex flex-col bg-[#FAFAF7] text-[#14212B] overflow-x-hidden">
+      {showDemo && <DemoBanner />}
+      <FirstVisitBanner />
+      <SiteHeader />
+      <div className="flex-1">{children}</div>
+      <SiteFooter />
+      <PlanDrawer />
+    </div>
   );
 }

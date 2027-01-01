@@ -29,6 +29,7 @@ export const GreenLossPage: React.FC = () => {
   const [cells, setCells] = useState<Cell[]>([]);
   const [wardSummaries, setWardSummaries] = useState<WardSummary[]>([]);
   const [modelCard, setModelCard] = useState<ModelCard | null>(null);
+  const [greenLossSeasons, setGreenLossSeasons] = useState<{ baseline_season?: string; current_season?: string } | null>(null);
   const [selectedCell, setSelectedCell] = useState<Cell | null>(null);
   const [isEvidenceOpen, setIsEvidenceOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'restore'>('overview');
@@ -39,14 +40,18 @@ export const GreenLossPage: React.FC = () => {
   useEffect(() => {
     async function load() {
       try {
-        const [c, w, m] = await Promise.all([
+        const [c, w, m, glRes] = await Promise.all([
           getCells(),
           getWardSummary(),
           getModelCard(),
+          fetch('/api/green-loss').then((r) => (r.ok ? r.json() : null)).catch(() => null),
         ]);
         setCells(c);
         setWardSummaries(w);
         setModelCard(m);
+        if (glRes?.dataset?.metadata?.seasons) {
+          setGreenLossSeasons(glRes.dataset.metadata.seasons);
+        }
 
         if (initialCellId) {
           const found = c.find((cell) => cell.id === initialCellId);
@@ -145,9 +150,10 @@ export const GreenLossPage: React.FC = () => {
       <div data-tour="greenloss-metrics" className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5">
         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
         <div>
-          <span className="font-bold">Temporal Calibration Note:</span> Same season compared:
-          baseline pre-monsoon windows (April–May 2023) vs current pre-monsoon windows
-          (April–May 2024) to avoid false phenological anomalies.
+          <span className="font-bold">Temporal Calibration Note:</span>{' '}
+          {greenLossSeasons?.baseline_season && greenLossSeasons?.current_season
+            ? `Same season compared: ${greenLossSeasons.baseline_season} vs ${greenLossSeasons.current_season} to avoid false phenological anomalies.`
+            : 'Pre-monsoon seasonal comparison window (see Green Loss dataset metadata) to avoid false phenological anomalies.'}
         </div>
       </div>
 

@@ -19,16 +19,56 @@ import { Button } from '@/components/ui/Button';
 import { Skeleton, ErrorState, Toast } from '@/components/ui/FeedbackStates';
 import { MapView } from '@/components/map/MapView';
 import { AppLink } from '@/lib/nav';
-import { Plus, Trash2, ShoppingBag, Check, TreeDeciduous, Users, Sparkles } from 'lucide-react';
+import { usePlan } from '@/context/PlanContext';
+import { Plus, Trash2, ShoppingBag, Check, TreeDeciduous, Users, Sparkles, Download, PlusCircle } from 'lucide-react';
+
+const GREEN_COVER_BASKET_KEY = 'urjasetu_green_cover_basket_v1';
+const GREEN_COVER_BUDGET_KEY = 'urjasetu_green_cover_budget_v1';
 
 export const GreenCoverPage: React.FC = () => {
+  const { addItem } = usePlan();
   const [sites, setSites] = useState<Site[]>([]);
   const [cells, setCells] = useState<Cell[]>([]);
-  const [budgetHa, setBudgetHa] = useState<number>(30);
-  const [basket, setBasket] = useState<string[]>(['SITE-01', 'SITE-07']);
+  const [budgetHa, setBudgetHa] = useState<number>(() => {
+    if (typeof window !== 'undefined') {
+      const saved = Number(localStorage.getItem(GREEN_COVER_BUDGET_KEY));
+      if (Number.isFinite(saved) && saved >= 10 && saved <= 60) return saved;
+    }
+    return 30;
+  });
+  const [basket, setBasket] = useState<string[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(GREEN_COVER_BASKET_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed.filter((x) => typeof x === 'string');
+        }
+      } catch {
+        // ignore invalid storage
+      }
+    }
+    return [];
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GREEN_COVER_BASKET_KEY, JSON.stringify(basket));
+    } catch {
+      // ignore storage quota
+    }
+  }, [basket]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(GREEN_COVER_BUDGET_KEY, String(budgetHa));
+    } catch {
+      // ignore storage quota
+    }
+  }, [budgetHa]);
 
   useEffect(() => {
     async function load() {
@@ -36,6 +76,7 @@ export const GreenCoverPage: React.FC = () => {
         const [s, c] = await Promise.all([getSites(), getCells()]);
         setSites(s);
         setCells(c);
+        setBasket((prev) => prev.filter((id) => s.some((item) => item.id === id)));
       } catch (err: any) {
         setError(err?.message || 'Failed to load green cover data');
       } finally {
@@ -79,6 +120,40 @@ export const GreenCoverPage: React.FC = () => {
   const basketSites = sites.filter((s) => basket.includes(s.id));
   const totalBasketArea = Math.round(basketSites.reduce((acc, s) => acc + (s.area_ha ?? 0), 0) * 10) / 10;
   const totalBasketPeople = basketSites.reduce((acc, s) => acc + (s.population ?? 0), 0);
+
+  const handleExportBasket = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      budgetCapHa: budgetHa,
+      siteCount: basketSites.length,
+      totalFootprintHa: totalBasketArea,
+      totalExposedPopulation: totalBasketPeople,
+      sites: basketSites,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `UrjaSetu-Green-Cover-Basket-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setToastMessage(`Exported ${basketSites.length} basket sites to JSON`);
+  };
+
+  const handleAddAllToPlan = () => {
+    basketSites.forEach((site) => {
+      addItem({
+        id: site.id,
+        title: `Green Cover: ${site.name}`,
+        subtitle: `${site.ward} Ward · ${site.area_ha ?? 'N/A'} ha`,
+        section: 'interventions',
+        metadata: { ward: site.ward, area_ha: site.area_ha, lst_mean: site.lst_mean },
+      });
+    });
+    setToastMessage(`Added ${basketSites.length} basket sites to Active Plan`);
+  };
 
   // Ranked candidates: highest population x surface temperature (or LST alone when population missing)
   const rankedSites = [...sites].sort(
@@ -144,7 +219,7 @@ export const GreenCoverPage: React.FC = () => {
               <div className="p-3 bg-slate-50 rounded-lg">
                 <span className="text-[11px] text-slate-500 block">Citizens Served</span>
                 <span className="text-xl font-bold font-mono text-[#0F5C63] tabular-nums">
-                  {totalBasketPeople.toLocaleString()}
+                  {totalBasketPeople.toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] text-slate-400 block">Transit &amp; residents</span>
               </div>
@@ -184,6 +259,26 @@ export const GreenCoverPage: React.FC = () => {
                       </button>
                     </span>
                   ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-100">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportBasket}
+                    icon={<Download className="w-3.5 h-3.5" />}
+                    className="text-xs"
+                  >
+                    Export Basket (.json)
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={handleAddAllToPlan}
+                    icon={<PlusCircle className="w-3.5 h-3.5" />}
+                    className="text-xs"
+                  >
+                    Add All Basket Sites to Plan
+                  </Button>
                 </div>
               </div>
             ) : (

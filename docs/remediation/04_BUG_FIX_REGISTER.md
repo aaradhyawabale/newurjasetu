@@ -4,9 +4,8 @@
 **Last Updated**: 2026-12-31  
 
 ## Next Actions
-1. Execute **Batch 5 (P1 Layout, State, Hydration, Wards & Stubs)**: duplicate `PlanProvider`, `/plans` layout, `PlanDrawer` sections, `GreenCoverPage` persistence/export, `InfrastructurePage` checklist, canonical wards, alert stubs, `NEXT_PUBLIC_MAP_STYLE`, `/legacy` hydration & mobile overflow.
-2. Execute **Batch 6 & 7 (Phase 4 & 4B — ML, Data, Science & Claims Ledger)**: remove synthetic metrics, run real Planetary Computer satellite pipeline, versioned artifacts, `11_CLAIMS_LEDGER.md`.
-3. Execute **Batch 8 (Phase 5 & 6 — Performance, Regression, Rehearsal & Final Reports)**.
+1. Execute **Batch 6 & 7 (Phase 4 & 4B — ML, Data, Science & Claims Ledger)**: immediately remove synthetic `0.96°C` held-out metrics & label prototype artifacts honestly across UI/PDFs/AI; probe Planetary Computer STAC; build versioned feature-flagged real-data pipeline & spatial CV + independent holdout evaluation; author `11_CLAIMS_LEDGER.md` & `05..07` reports.
+2. Execute **Batch 8 (Phase 5 & 6 — Performance, Regression, Rehearsal & Final Reports)**: client dedupe, perf/test fixes, Playwright screenshot comparisons, timed demo rehearsal, and complete `03`, `08`, `09`, `10` reports with jury verdict.
 
 ---
 
@@ -26,11 +25,11 @@
 | AUD-010 | P1 | `engine.ts:1496`, `infra-types.ts:1015` | `800m` vs `500m` power proximity mismatch; grid vs OSM omission bias | FIXED | `engine-spatial-fixes.test.ts` + explicit MSEDCL headroom & OSM EV omission bias warnings |
 | AUD-011 | P1 | `src/api/client.ts`, `src/api/contract.ts`, `InterventionsPage.tsx` | Solar card key mismatch, mocked `compareInterventions`, fake `getSites`, silent mocks | FIXED | `tests/unit/batch4-honesty-fallbacks.test.ts` + `tsc --noEmit` + `next build` |
 | AUD-012 | P1 | `zone/[id]/dossier-pdf/route.ts`, `generate-zone-dossier-pdf.ts`, `EvidenceDrawer.tsx`, `dossier-generator.ts`, `comparison-engine.ts`, `prioritisation-engine.ts` | Next 15 async `params`, `NaN` handling, `.md` button label, hardcoded card stats (`95.9%`/`0.91`/`46.3°C`/`0.514`) | FIXED | `batch4-honesty-fallbacks.test.ts` (PDF zlib+hex stream decode) + `zone-dossier-pdf-api.test.ts` |
-| AUD-013 | P1 | `mock/data.ts`, `GreenCoverPage.tsx`, `InfrastructurePage.tsx` | Mock 14 `PUNE_WARDS` (4/14 match), conflicting 14/15/23 ward counts, Green Cover persistence/export, shared checklist | OPEN | Pending |
-| AUD-014 | P1 | `layout.tsx`, `AppLayout.tsx`, `PlanDrawer.tsx`, `plans/page.tsx`, `MapView.tsx` | Duplicate `PlanProvider`, `/plans` layout, missing sections, `alert()` stubs, `NEXT_PUBLIC_MAP_STYLE` mismatch | OPEN | Pending |
+| AUD-013 | P1 | `mock/data.ts`, `GreenCoverPage.tsx`, `InfrastructurePage.tsx`, `GreenLossPage.tsx` | Mock 14 `PUNE_WARDS` (4/14 match), Green Cover persistence/export/add-all, shared checklist, hardcoded 2023-2024 loss dates | FIXED | `batch5-layout-state-wards.test.ts` (14/14 canonical wards) + `verify_batch5.mjs` (`gcPersisted`, `checkedSite1!==checkedSite2`, `hasCanonicalWard`) |
+| AUD-014 | P1 | `layout.tsx`, `AppLayout.tsx`, `PlanDrawer.tsx`, `plans/page.tsx`, `plans/[id]/page.tsx`, `MapView.tsx`, alert calls | Duplicate `PlanProvider`, `/plans` layout, missing `infrastructure`/`loss` sections, 7 `alert()` stubs, `NEXT_PUBLIC_MAP_STYLE` mismatch | FIXED | `batch5-layout-state-wards.test.ts` + `next build` + `verify_batch5.mjs` |
 | AUD-015 | P1 | `spatial-validation.ts`, `geometry.ts`, `weight-profiles.ts`, `shadow-engine.ts`, `smart-fit.ts` | Bounds first-vertex only, `MultiPolygon`/multi-geom gaps, silent `union`/`buffer` catches, weight rounding (`0.999`) | FIXED | `engine-spatial-fixes.test.ts` + `numerical-verification.test.ts` (`pyproj`, `pvlib`, `scipy.optimize.milp` 1.531% gap) |
 | AUD-016 | P1 | `heat-engine/loader.ts`, `bridge-planner.ts`, `snapshot-loader.ts`, `copilot/route.ts` | Synthetic QA fallback (`43800`), fake road synthesis, `fresh_hit` snapshot tag, unauth/static copilot bypass | FIXED | `batch4-honesty-fallbacks.test.ts` + `bridge-siting.test.ts` + `copilot-api.test.ts` + `copilot-nugen-contract.test.ts` |
-| AUD-017 | P1 | `CityOverviewDashboard.tsx`, `src/app/legacy/method/page.tsx` | `/legacy` React hydration error (`en-IN` vs `en-US`), `/legacy/method` mobile overflow | OPEN | Reproduced in Playwright baseline |
+| AUD-017 | P1 | `CityOverviewDashboard.tsx`, `src/app/legacy/method/page.tsx`, `SiteLayout.tsx`, `LandingPage.tsx` | `/legacy` React hydration error (`en-IN` vs `en-US`), `/legacy/method` mobile overflow, event branding & `~600` mock copy | FIXED | `verify_batch5.mjs` (`legacyErrors: []`, `legacyMethodOverflow: false`) + `batch5-layout-state-wards.test.ts` |
 | AUD-018 | P2 | `model_card.json`, `solar_model_card.json`, `green_loss.json`, UI, PDFs, `advisor.ts`, `heat-responder.ts` | Synthetic model/pipelines presented as empirical; fabricated `0.96°C` held-out RMSE | OPEN | Pending |
 | AUD-019 | P2 | `scripts/pipeline/*.py`, `scripts/process_satellite_heat.py` | Real satellite dataset, spatial CV + independent test, causal bounds, green loss & solar physical model | OPEN | Pending |
 | AUD-020 | P2 | Canonical totals & `11_CLAIMS_LEDGER.md` | Unified source for wards, population (`10.99M`), LST (`46.3°C`), NDVI (`0.514`), cells (`8,302`/`8,303`), stations | OPEN | Pending |

@@ -9,6 +9,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
+import { AppLayout } from '@/components/layout/AppLayout';
 import { ToolPageHeader } from '@/components/ui/ToolPageHeader';
 import { TruthChip } from '@/components/ui/TruthChip';
 import { Button } from '@/components/ui/Button';
@@ -23,6 +24,8 @@ import {
   Layers,
   TreeDeciduous,
   Sun,
+  Building2,
+  AlertTriangle,
   ShieldCheck,
   CheckCircle2,
   ArrowLeft,
@@ -84,22 +87,26 @@ export default function PlanDetailPage({ params }: PlanDetailProps) {
 
   if (loading) {
     return (
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <Skeleton className="h-20 w-full" />
-        <Skeleton className="h-96 w-full" />
-      </main>
+      <AppLayout>
+        <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+          <Skeleton className="h-20 w-full" />
+          <Skeleton className="h-96 w-full" />
+        </main>
+      </AppLayout>
     );
   }
 
   if (error || !plan) {
     return (
-      <main className="max-w-3xl mx-auto px-4 py-16">
-        <ErrorState
-          title="Plan Not Found"
-          message={error || 'This municipal plan does not exist.'}
-          onRetry={() => window.location.assign('/plans')}
-        />
-      </main>
+      <AppLayout>
+        <main className="max-w-3xl mx-auto px-4 py-16">
+          <ErrorState
+            title="Plan Not Found"
+            message={error || 'This municipal plan does not exist.'}
+            onRetry={() => window.location.assign('/plans')}
+          />
+        </main>
+      </AppLayout>
     );
   }
 
@@ -108,7 +115,8 @@ export default function PlanDetailPage({ params }: PlanDetailProps) {
   const outputs = typeof plan.outputsSnapshot === 'string' ? JSON.parse(plan.outputsSnapshot || '{}') : plan.outputsSnapshot || {};
 
   return (
-    <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <AppLayout>
+      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       {/* Top Breadcrumb & Actions Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <Link
@@ -284,6 +292,78 @@ export default function PlanDetailPage({ params }: PlanDetailProps) {
             </div>
           )}
 
+          {/* Section: Shading & Solar */}
+          {sections.shading && sections.shading.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Sun className="w-4 h-4 text-amber-500" />
+                  Solar &amp; Shading Simulations ({sections.shading.length})
+                </h2>
+                <TruthChip type="Modelled" compact />
+              </div>
+              <div className="space-y-2">
+                {sections.shading.map((item: any) => (
+                  <div key={item.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-bold text-slate-800 block">{item.title}</span>
+                      {item.subtitle && <span className="text-slate-500 block">{item.subtitle}</span>}
+                    </div>
+                    <span className="px-2.5 py-1 bg-white border border-slate-200 rounded-md font-mono text-[11px]">{item.id}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Section: Infrastructure Upgrades */}
+          {sections.infrastructure && sections.infrastructure.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <Building2 className="w-4 h-4 text-sky-600" />
+                  Infrastructure Upgrades ({sections.infrastructure.length})
+                </h2>
+                <TruthChip type="Measured" compact />
+              </div>
+              <div className="space-y-2">
+                {sections.infrastructure.map((item: any) => (
+                  <div key={item.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-bold text-slate-800 block">{item.title}</span>
+                      {item.subtitle && <span className="text-slate-500 block">{item.subtitle}</span>}
+                    </div>
+                    <span className="px-2.5 py-1 bg-white border border-slate-200 rounded-md font-mono text-[11px]">{item.id}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Section: Vegetation Loss Restoration */}
+          {sections.loss && sections.loss.length > 0 && (
+            <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600" />
+                  Vegetation Loss Restoration ({sections.loss.length})
+                </h2>
+                <TruthChip type="Measured" compact />
+              </div>
+              <div className="space-y-2">
+                {sections.loss.map((item: any) => (
+                  <div key={item.id} className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-bold text-slate-800 block">{item.title}</span>
+                      {item.subtitle && <span className="text-slate-500 block">{item.subtitle}</span>}
+                    </div>
+                    <span className="px-2.5 py-1 bg-white border border-slate-200 rounded-md font-mono text-[11px]">{item.id}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Planning Notes */}
           {plan.notes && (
             <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-2">
@@ -360,5 +440,6 @@ export default function PlanDetailPage({ params }: PlanDetailProps) {
         </div>
       </div>
     </main>
+    </AppLayout>
   );
 }

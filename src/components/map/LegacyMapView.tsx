@@ -217,7 +217,7 @@ export const LegacyMapView: React.FC<MapViewProps> = ({
     if (!mapContainerRef.current) return;
     if (mapRef.current) return;
 
-    const styleUrl = process.env.NEXT_PUBLIC_MAP_STYLE;
+    const styleUrl = process.env.NEXT_PUBLIC_MAP_STYLE || process.env.NEXT_PUBLIC_MAP_STYLE_URL;
     const defaultRasterStyle: maplibregl.StyleSpecification = {
       version: 8,
       sources: {

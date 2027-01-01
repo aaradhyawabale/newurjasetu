@@ -30,6 +30,15 @@ import {
   Layers,
 } from 'lucide-react';
 
+const INFRA_CHECKLIST_STORAGE_KEY = 'urjasetu_infra_checklists_v1';
+const DEFAULT_SITE_CHECKLIST: Record<string, boolean> = {
+  structuralAudit: false,
+  rooftopSolarReady: false,
+  pedestrianBaysShaded: false,
+  mistingStationsActive: false,
+  drinkingWaterAccess: false,
+};
+
 export const InfrastructurePage: React.FC = () => {
   const [sites, setSites] = useState<Site[]>([]);
   const [cells, setCells] = useState<Cell[]>([]);
@@ -37,12 +46,16 @@ export const InfrastructurePage: React.FC = () => {
   const [siteOptions, setSiteOptions] = useState<InterventionOption[]>([]);
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedWard, setSelectedWard] = useState<string>('');
-  const [checklist, setChecklist] = useState<Record<string, boolean>>({
-    structuralAudit: true,
-    rooftopSolarReady: true,
-    pedestrianBaysShaded: false,
-    mistingStationsActive: false,
-    drinkingWaterAccess: true,
+  const [checklistsBySite, setChecklistsBySite] = useState<Record<string, Record<string, boolean>>>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem(INFRA_CHECKLIST_STORAGE_KEY);
+        if (saved) return JSON.parse(saved) || {};
+      } catch {
+        // ignore storage error
+      }
+    }
+    return {};
   });
   const [loading, setLoading] = useState(true);
   const [loadingOptions, setLoadingOptions] = useState(false);
@@ -106,9 +119,26 @@ export const InfrastructurePage: React.FC = () => {
     .sort((a, b) => a.heat_burden_rank - b.heat_burden_rank);
 
   const activeSite = sites.find((s) => s.id === selectedSiteId) || sites[0];
+  const checklist = (activeSite && checklistsBySite[activeSite.id]) || DEFAULT_SITE_CHECKLIST;
 
   const handleChecklistToggle = (key: string) => {
-    setChecklist((prev) => ({ ...prev, [key]: !prev[key] }));
+    if (!activeSite) return;
+    setChecklistsBySite((prev) => {
+      const currentForSite = prev[activeSite.id] || { ...DEFAULT_SITE_CHECKLIST };
+      const updated = {
+        ...prev,
+        [activeSite.id]: {
+          ...currentForSite,
+          [key]: !currentForSite[key],
+        },
+      };
+      try {
+        localStorage.setItem(INFRA_CHECKLIST_STORAGE_KEY, JSON.stringify(updated));
+      } catch {
+        // ignore storage error
+      }
+      return updated;
+    });
   };
 
   return (

@@ -31,20 +31,20 @@ const PUNE_CENTER_LNG = 73.8567;
 const RURAL_BASELINE_LST = 32.1;
 
 export const PUNE_WARDS = [
-  'Kasba Peth',
-  'Shivajinagar',
-  'Kothrud',
   'Aundh',
-  'Hadapsar',
+  'Bhawani Peth',
   'Bibwewadi',
-  'Ghole Road',
-  'Bhavani Peth',
-  'Dhankawadi',
-  'Yerawada',
-  'Warje',
-  'Sinhagad Road',
+  'Dhankwadi',
+  'Dhole Patil',
+  'Kasba Vishrambaugwada',
+  'Kondhwa-wanawdi',
+  'Kothrud',
   'Nagar Road',
-  'Wadgaon Sheri',
+  'Sahkar Nagar',
+  'Sangamwadi',
+  'Shivajinagar - Ghole Road',
+  'Tillak Rasta',
+  'Warje-karvenager',
 ];
 
 // Generate ~600 cells across a 25x24 spatial grid around Pune

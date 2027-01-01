@@ -121,12 +121,11 @@ export const LandingPage: React.FC = () => {
                 </AppLink>
               </div>
 
-              {/* Competition Anchor */}
+              {/* Provenance Anchor */}
               <div className="pt-2 text-xs text-slate-500 flex items-center gap-2 border-t border-slate-100">
                 <ShieldCheck className="w-4 h-4 text-[#0F5C63] shrink-0" />
                 <span>
-                  Indradhanu - PCCOE International Grand Challenge 2026 · AI for Climate Change
-                  (SDG 13)
+                  Open Urban Heat &amp; Infrastructure Decision-Support Prototype · Pune Municipal Extent (SDG 13)
                 </span>
               </div>
             </div>
@@ -152,7 +151,7 @@ export const LandingPage: React.FC = () => {
                   <div className="absolute inset-0 bg-transparent pointer-events-none" />
                 </div>
                 <div className="p-2 text-[11px] text-slate-500 flex items-center justify-between">
-                  <span>~600 250m grid units</span>
+                  <span>{cells.length > 0 ? `${cells.length.toLocaleString('en-IN')} active 250m grid units` : '250m spatial grid units'}</span>
                   <AppLink
                     to="/heat-planner"
                     className="text-[#0F5C63] font-semibold hover:underline"

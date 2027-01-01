@@ -40,6 +40,7 @@ import {
   DatasetRegistryItem
 } from "@/server/intervention-engine/types";
 import { ProvenanceTag } from "../ui/ProvenanceTag";
+import { useToast } from "../ui/Toast";
 
 interface InterventionWorkspaceProps {
   isOpen: boolean;
@@ -52,6 +53,7 @@ export const InterventionPlanningWorkspace: React.FC<InterventionWorkspaceProps>
   onClose,
   onLocateCandidate
 }) => {
+  const { showToast } = useToast();
   const [candidates, setCandidates] = useState<InterventionCandidate[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<InterventionCategoryId | "ALL">("ALL");
   const [statusFilter, setStatusFilter] = useState<CandidateStatus | "ALL">("ALL");
@@ -146,7 +148,7 @@ export const InterventionPlanningWorkspace: React.FC<InterventionWorkspaceProps>
         setActiveCandidateId(data.candidates[0].id);
       }
     } catch (err: any) {
-      alert("Discovery run failed: " + err.message);
+      showToast("Discovery run failed: " + err.message, "error");
     } finally {
       setIsTriggeringDiscovery(false);
     }
@@ -197,7 +199,7 @@ export const InterventionPlanningWorkspace: React.FC<InterventionWorkspaceProps>
         return prev.filter((item) => item !== id);
       }
       if (prev.length >= 4) {
-        alert("A maximum of 4 candidates can be compared simultaneously.");
+        showToast("A maximum of 4 candidates can be compared simultaneously.", "info");
         return prev;
       }
       return [...prev, id];
@@ -219,7 +221,7 @@ export const InterventionPlanningWorkspace: React.FC<InterventionWorkspaceProps>
       setComparisonData(data.comparison);
       setIsCompareModalOpen(true);
     } catch (err: any) {
-      alert("Failed to compare candidates: " + err.message);
+      showToast("Failed to compare candidates: " + err.message, "error");
     } finally {
       setIsComparing(false);
     }
@@ -239,7 +241,7 @@ export const InterventionPlanningWorkspace: React.FC<InterventionWorkspaceProps>
       setActiveDossier(data.dossier);
       setIsDossierModalOpen(true);
     } catch (err: any) {
-      alert("Failed to generate planning dossier: " + err.message);
+      showToast("Failed to generate planning dossier: " + err.message, "error");
     } finally {
       setIsGeneratingDossier(false);
     }

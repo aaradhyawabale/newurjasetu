@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { ProvenanceTag } from "@/components/ui/ProvenanceTag";
+import { useToast } from "@/components/ui/Toast";
 import { PriorityCell, PriorityModelCard, EnsembleStats } from "@/server/priority/types";
 import {
   X,
@@ -51,6 +52,7 @@ export const ZoneEvidenceDrawer: React.FC<ZoneEvidenceDrawerProps> = ({
   ensembleStats,
   onOpenTwoScenarioComparison,
 }) => {
+  const { showToast } = useToast();
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [modelCard, setModelCard] = useState<PriorityModelCard | null>(null);
 
@@ -116,7 +118,7 @@ export const ZoneEvidenceDrawer: React.FC<ZoneEvidenceDrawerProps> = ({
       document.body.removeChild(a);
     } catch (err: any) {
       console.error("PDF download failed:", err);
-      alert(`Could not download dossier: ${err?.message || "Unknown error"}`);
+      showToast(`Could not download dossier: ${err?.message || "Unknown error"}`, "error");
     } finally {
       setIsDownloadingPdf(false);
     }
