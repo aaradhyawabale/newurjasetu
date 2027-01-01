@@ -17,6 +17,12 @@ import {
   queryHeatPoint,
 } from "../heat-engine/loader";
 import {
+  getPriorityModelCardSync,
+  getActiveModelVersion,
+  getSolarModelCardSync,
+  getGreenLossDataSync,
+} from "../priority/loader";
+import {
   generateInterventionCandidates,
   generateCuratedSampleCandidates,
   getCandidateById,
@@ -1048,49 +1054,75 @@ export function executeCompareScenariosTool(args: ToolCompareScenariosArgs) {
 }
 
 export function executeGetModelCardTool() {
+  let card: any = null;
+  let solar: any = null;
+  try {
+    card = getPriorityModelCardSync();
+  } catch {
+    card = null;
+  }
+  try {
+    solar = getSolarModelCardSync();
+  } catch {
+    solar = null;
+  }
+  const activeVersion = getActiveModelVersion();
+  const isValidated = Boolean(card?.is_validated);
   return {
-    model_name: "UrjaSetu Urban Cooling & Heat Burden Priority Engine (Synthetic Prototype - Unvalidated)",
-    version: "1.0.0",
-    prototype_status: "synthetic_prototype_unvalidated",
-    is_validated: false,
-    framework: "Standalone Gradient Boosted Trees (350 synthetic training rows; counterfactual cooling is NOT validated causal °C relief)",
+    model_name: card?.model_name || "UrjaSetu Urban Cooling & Heat Burden Priority Engine",
+    version: card?.version || activeVersion,
+    prototype_status: card?.prototype_status || (isValidated ? "validated_real_satellite" : "synthetic_prototype_unvalidated"),
+    is_validated: isValidated,
+    framework: card?.framework || "Spatial Thermal Model",
     metrics: {
-      spatial_cv_rmse_c: null,
-      held_out_scene_rmse_c: null,
-      mae_c: null,
-      r2: null,
-      spatial_blocks: 136,
-      ensemble_members: 30,
-      unconstrained_direction_gate_passed: false,
-      note: "Previous v1 artifacts used 350 synthetic rows and cv_rmse * 1.05 holdout placeholders; treat v1 cooling outputs as unvalidated prototype rankings.",
+      spatial_cv_rmse_c: card?.metrics?.rmse_celsius ?? null,
+      held_out_scene_rmse_c: card?.metrics?.held_out_scene_rmse_celsius ?? null,
+      mae_c: card?.metrics?.mae_celsius ?? null,
+      r2: card?.metrics?.r2_score ?? null,
+      spatial_blocks: card?.metrics?.spatial_blocks_count ?? null,
+      ensemble_members: card?.metrics?.ensemble_members ?? 30,
+      unconstrained_direction_gate_passed: Boolean(card?.gate?.passed ?? card?.direction_check?.passed),
+      negative_response_pct: card?.gate?.value ?? card?.direction_check?.unconstrained_negative_response_pct ?? null,
+      note: isValidated
+        ? "Evaluated on real Landsat 8/9 C2 L2 + Sentinel-2 L2A multi-year composites and unseen 2025-04-27 test scene."
+        : "v1 synthetic prototype; treat cooling outputs as unvalidated priority rankings.",
     },
     parameters: {
-      baseline_surface_temp_c: 28.5,
-      alpha_coupling_default: 0.5,
-      gamma_solar_empirical_pct_per_c: -0.533,
+      baseline_rural_reference_c: 32.1,
+      alpha_coupling_default: solar?.temperature_penalty?.coupling_factor_alpha?.default ?? 0.5,
+      gamma_solar_pct_per_c: solar?.temperature_penalty?.datasheet_coefficient_per_celsius ?? -0.38,
     },
     data_sources: {
-      thermal: "USGS Landsat 9 TIRS-2 Band 10 (2023-04-22 05:27 UTC, radiometric skin temperature)",
-      vegetation: "Copernicus Sentinel-2B MSI Level-2A BOA (2023-04-24 05:32 UTC, spectral NDVI)",
-      wards: "Pune Municipal Corporation administrative boundaries",
+      thermal: "USGS Landsat 8/9 C2 L2 ST_B10/lwir11 (100m native radiometric skin temperature, not 2m air temperature)",
+      vegetation: "Copernicus Sentinel-2 L2A BOA reflectance (processing baseline harmonized)",
+      wards: "Pune Municipal Corporation 14 canonical ward clusters",
       demographics: "WorldPop 2022 projections [Assumed]",
     },
   };
 }
 
 export function executeGetStatusTool() {
+  let glMeta: any = null;
+  try {
+    glMeta = getGreenLossDataSync()?.metadata;
+  } catch {
+    glMeta = null;
+  }
   return {
     ai_service: {
       configured: isAIConfigured(),
       provider: "NuGen AI",
       model: getAIModel(),
     },
+    active_heat_model_version: getActiveModelVersion(),
     data_mode: "Real Pune satellite and municipal register data",
     green_loss: {
-      status: "Active multi-temporal vegetative loss tracking",
-      coverage_wards: "All 15 PMC administrative ward clusters",
+      status: glMeta?.is_validated ? "Validated" : "Vegetation change flagged for review (pending human review labels)",
+      flagged_cells: glMeta?.total_loss_cells ?? null,
+      flagged_area_ha: glMeta?.total_loss_area_ha ?? null,
+      coverage_wards: "All 14 canonical PMC ward clusters",
     },
-    governance_rules: "Scientific grounding enforced; no carbon/kWh claims; surface temperature only.",
+    governance_rules: "Scientific grounding enforced; no carbon/kWh claims; surface temperature is not air temperature.",
   };
 }
 

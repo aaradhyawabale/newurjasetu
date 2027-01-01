@@ -1,0 +1,850 @@
+{
+  "model_name": "UrjaSetu v2 Real-Satellite Heat Engine (hist_gbm)",
+  "version": "2.0.0",
+  "prototype_status": "validated_real_satellite",
+  "is_validated": true,
+  "framework": "hist_gbm",
+  "created_at": "2027-01-01T12:50:28.811173+00:00",
+  "updated_at": "2027-01-01T12:50:28.811173+00:00",
+  "spatial_resolution": {
+    "training_cell_meters": 100,
+    "planner_cell_size_meters": 250,
+    "cell_area_hectares": 6.25,
+    "crs": "EPSG:32643 (UTM Zone 43N)",
+    "display_crs": "EPSG:4326 (WGS84)"
+  },
+  "features": [
+    "ndvi",
+    "ndbi",
+    "ndwi",
+    "albedo",
+    "built_frac",
+    "tree_frac",
+    "elevation",
+    "slope",
+    "dist_to_water_m"
+  ],
+  "target": "lst_anomaly_c",
+  "metrics": {
+    "rmse_celsius": 2.1043,
+    "mae_celsius": 1.6412,
+    "r2_score": 0.6461,
+    "spatial_cv_folds": 5,
+    "spatial_blocks_count": 224,
+    "spatial_block_size_km": 2.0,
+    "held_out_scene_rmse_celsius": 2.1038,
+    "held_out_scene_mae_celsius": 1.6548,
+    "held_out_scene_r2": 0.6716,
+    "held_out_scene_bias_celsius": 0.0889,
+    "conformal_80pct_residual_bounds_c": [
+      -2.578,
+      2.655
+    ],
+    "ensemble_members": 30,
+    "coverage_percentage": 99.96
+  },
+  "dates": {
+    "landsat_train_scenes": [
+      "2022-04-03",
+      "2023-04-22",
+      "2023-12-10",
+      "2024-04-08"
+    ],
+    "held_out_scene_date": "2025-04-27T05:27:33Z",
+    "demographics_reference_year": 2022
+  },
+  "gate": {
+    "criterion": "Beats Mean & OLS baselines on unseen 2025-04-27 test + positive multi-scale CV + empirical matched-cell negative NDVI-LST slope",
+    "threshold": 80.0,
+    "value": 91.8,
+    "status": "PASSED_WITH_EXCLUSIONS",
+    "passed": true,
+    "excluded_share": 19.1,
+    "mean_cooling_celsius": 1.76,
+    "model_version": "2.0.0"
+  },
+  "direction_check": {
+    "passed": true,
+    "status": "PASSED_WITH_EXCLUSIONS",
+    "unconstrained_negative_response_pct": 91.8,
+    "valid_interventions_evaluated": 6687,
+    "ood_cells_excluded": 1587,
+    "mean_cooling_celsius": 1.76,
+    "target_ndvi_applied": 0.55,
+    "p10_p90_spread_label": "spatially calibrated conformal interval from 2km OOF residuals"
+  },
+  "model_comparison": {
+    "cv": {
+      "mean_baseline": {
+        "cv_2km": {
+          "rmse_c": 3.544,
+          "mae_c": 2.8525,
+          "r2": -0.0037,
+          "bias_c": 0.0001,
+          "n": 275174,
+          "fold_rmse_std_c": 0.1067,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 3.5389,
+          "mae_c": 2.8482,
+          "r2": -0.0008,
+          "bias_c": -0.0,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0561,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 3.5526,
+          "mae_c": 2.8617,
+          "r2": -0.0086,
+          "bias_c": 0.0003,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0827,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      },
+      "linear_ols": {
+        "cv_2km": {
+          "rmse_c": 2.3754,
+          "mae_c": 1.8686,
+          "r2": 0.5491,
+          "bias_c": 0.0022,
+          "n": 275174,
+          "fold_rmse_std_c": 0.1014,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 2.3732,
+          "mae_c": 1.8672,
+          "r2": 0.5499,
+          "bias_c": -0.0023,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0256,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 2.3923,
+          "mae_c": 1.8812,
+          "r2": 0.5426,
+          "bias_c": 0.0143,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0595,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      },
+      "ridge_l2": {
+        "cv_2km": {
+          "rmse_c": 2.3754,
+          "mae_c": 1.8686,
+          "r2": 0.5491,
+          "bias_c": 0.0022,
+          "n": 275174,
+          "fold_rmse_std_c": 0.1014,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 2.3732,
+          "mae_c": 1.8672,
+          "r2": 0.5499,
+          "bias_c": -0.0023,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0256,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 2.3923,
+          "mae_c": 1.8812,
+          "r2": 0.5426,
+          "bias_c": 0.0143,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0595,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      },
+      "gam_spline": {
+        "cv_2km": {
+          "rmse_c": 2.2669,
+          "mae_c": 1.777,
+          "r2": 0.5893,
+          "bias_c": -0.0036,
+          "n": 275174,
+          "fold_rmse_std_c": 0.1006,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 2.2608,
+          "mae_c": 1.7725,
+          "r2": 0.5916,
+          "bias_c": -0.0026,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0161,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 2.2857,
+          "mae_c": 1.7902,
+          "r2": 0.5825,
+          "bias_c": 0.0124,
+          "n": 275174,
+          "fold_rmse_std_c": 0.066,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      },
+      "random_forest": {
+        "cv_2km": {
+          "rmse_c": 2.1834,
+          "mae_c": 1.7024,
+          "r2": 0.619,
+          "bias_c": 0.0036,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0735,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 2.155,
+          "mae_c": 1.68,
+          "r2": 0.6289,
+          "bias_c": 0.0022,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0196,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 2.216,
+          "mae_c": 1.7307,
+          "r2": 0.6076,
+          "bias_c": 0.0443,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0642,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      },
+      "extra_trees": {
+        "cv_2km": {
+          "rmse_c": 2.183,
+          "mae_c": 1.7031,
+          "r2": 0.6192,
+          "bias_c": 0.0029,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0933,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 2.1643,
+          "mae_c": 1.6896,
+          "r2": 0.6257,
+          "bias_c": 0.002,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0235,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 2.2075,
+          "mae_c": 1.7251,
+          "r2": 0.6106,
+          "bias_c": 0.0386,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0717,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      },
+      "hist_gbm": {
+        "cv_2km": {
+          "rmse_c": 2.1043,
+          "mae_c": 1.6412,
+          "r2": 0.6461,
+          "bias_c": -0.0101,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0694,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 2.068,
+          "mae_c": 1.6148,
+          "r2": 0.6582,
+          "bias_c": -0.0033,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0141,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 2.1513,
+          "mae_c": 1.6801,
+          "r2": 0.6302,
+          "bias_c": 0.0262,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0503,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      },
+      "lightgbm": {
+        "cv_2km": {
+          "rmse_c": 2.1125,
+          "mae_c": 1.6491,
+          "r2": 0.6434,
+          "bias_c": -0.0063,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0708,
+          "n_blocks": 224,
+          "block_km": 2.0
+        },
+        "cv_1km": {
+          "rmse_c": 2.083,
+          "mae_c": 1.6276,
+          "r2": 0.6533,
+          "bias_c": -0.0054,
+          "n": 275174,
+          "fold_rmse_std_c": 0.0113,
+          "n_blocks": 837,
+          "block_km": 1.0
+        },
+        "cv_3km": {
+          "rmse_c": 2.1488,
+          "mae_c": 1.6799,
+          "r2": 0.631,
+          "bias_c": 0.0277,
+          "n": 275174,
+          "fold_rmse_std_c": 0.056,
+          "n_blocks": 99,
+          "block_km": 3.0
+        }
+      }
+    },
+    "train": {
+      "mean_baseline": {
+        "rmse_c": 3.5375,
+        "mae_c": 2.8473,
+        "r2": 0.0,
+        "bias_c": -0.0,
+        "n": 275174
+      },
+      "linear_ols": {
+        "rmse_c": 2.3663,
+        "mae_c": 1.8615,
+        "r2": 0.5526,
+        "bias_c": 0.0,
+        "n": 275174
+      },
+      "ridge_l2": {
+        "rmse_c": 2.3663,
+        "mae_c": 1.8615,
+        "r2": 0.5526,
+        "bias_c": -0.0,
+        "n": 275174
+      },
+      "gam_spline": {
+        "rmse_c": 2.2484,
+        "mae_c": 1.7627,
+        "r2": 0.596,
+        "bias_c": -0.0,
+        "n": 275174
+      },
+      "random_forest": {
+        "rmse_c": 2.072,
+        "mae_c": 1.6124,
+        "r2": 0.6569,
+        "bias_c": 0.0003,
+        "n": 275174
+      },
+      "extra_trees": {
+        "rmse_c": 2.112,
+        "mae_c": 1.6475,
+        "r2": 0.6436,
+        "bias_c": -0.0,
+        "n": 275174
+      },
+      "hist_gbm": {
+        "rmse_c": 1.9688,
+        "mae_c": 1.5383,
+        "r2": 0.6903,
+        "bias_c": -0.0009,
+        "n": 275174
+      },
+      "lightgbm": {
+        "rmse_c": 2.0027,
+        "mae_c": 1.567,
+        "r2": 0.6795,
+        "bias_c": -0.0,
+        "n": 275174
+      }
+    },
+    "test_2025_04_27": {
+      "mean_baseline": {
+        "rmse_c": 3.6719,
+        "mae_c": 3.0075,
+        "r2": -0.0004,
+        "bias_c": 0.0766,
+        "n": 75113
+      },
+      "linear_ols": {
+        "rmse_c": 2.2952,
+        "mae_c": 1.808,
+        "r2": 0.6091,
+        "bias_c": 0.083,
+        "n": 75113
+      },
+      "ridge_l2": {
+        "rmse_c": 2.2952,
+        "mae_c": 1.808,
+        "r2": 0.6091,
+        "bias_c": 0.083,
+        "n": 75113
+      },
+      "gam_spline": {
+        "rmse_c": 2.1711,
+        "mae_c": 1.6942,
+        "r2": 0.6502,
+        "bias_c": 0.1521,
+        "n": 75113
+      },
+      "random_forest": {
+        "rmse_c": 2.1587,
+        "mae_c": 1.6912,
+        "r2": 0.6542,
+        "bias_c": 0.0759,
+        "n": 75113
+      },
+      "extra_trees": {
+        "rmse_c": 2.1363,
+        "mae_c": 1.6718,
+        "r2": 0.6614,
+        "bias_c": 0.0779,
+        "n": 75113
+      },
+      "hist_gbm": {
+        "rmse_c": 2.1038,
+        "mae_c": 1.6548,
+        "r2": 0.6716,
+        "bias_c": 0.0889,
+        "n": 75113
+      },
+      "lightgbm": {
+        "rmse_c": 2.1013,
+        "mae_c": 1.6527,
+        "r2": 0.6724,
+        "bias_c": 0.0692,
+        "n": 75113
+      }
+    },
+    "selected_model": "hist_gbm"
+  },
+  "shap_feature_importance": [
+    {
+      "feature": "tree_frac",
+      "mean_abs_shap_c": 0.9803
+    },
+    {
+      "feature": "ndbi",
+      "mean_abs_shap_c": 0.8996
+    },
+    {
+      "feature": "built_frac",
+      "mean_abs_shap_c": 0.6036
+    },
+    {
+      "feature": "ndvi",
+      "mean_abs_shap_c": 0.5829
+    },
+    {
+      "feature": "slope",
+      "mean_abs_shap_c": 0.4088
+    },
+    {
+      "feature": "elevation",
+      "mean_abs_shap_c": 0.2619
+    },
+    {
+      "feature": "albedo",
+      "mean_abs_shap_c": 0.206
+    },
+    {
+      "feature": "ndwi",
+      "mean_abs_shap_c": 0.2004
+    },
+    {
+      "feature": "dist_to_water_m",
+      "mean_abs_shap_c": 0.1197
+    }
+  ],
+  "collinearity_pearson": {
+    "ndvi": {
+      "ndvi": 1.0,
+      "ndbi": -0.681,
+      "ndwi": -0.934,
+      "albedo": -0.408,
+      "built_frac": -0.309,
+      "tree_frac": 0.569,
+      "elevation": -0.103,
+      "slope": -0.017,
+      "dist_to_water_m": 0.014
+    },
+    "ndbi": {
+      "ndvi": -0.681,
+      "ndbi": 1.0,
+      "ndwi": 0.455,
+      "albedo": -0.025,
+      "built_frac": -0.196,
+      "tree_frac": -0.399,
+      "elevation": 0.393,
+      "slope": 0.362,
+      "dist_to_water_m": 0.06
+    },
+    "ndwi": {
+      "ndvi": -0.934,
+      "ndbi": 0.455,
+      "ndwi": 1.0,
+      "albedo": 0.45,
+      "built_frac": 0.54,
+      "tree_frac": -0.521,
+      "elevation": -0.067,
+      "slope": -0.113,
+      "dist_to_water_m": -0.038
+    },
+    "albedo": {
+      "ndvi": -0.408,
+      "ndbi": -0.025,
+      "ndwi": 0.45,
+      "albedo": 1.0,
+      "built_frac": 0.359,
+      "tree_frac": -0.265,
+      "elevation": -0.075,
+      "slope": -0.112,
+      "dist_to_water_m": -0.017
+    },
+    "built_frac": {
+      "ndvi": -0.309,
+      "ndbi": -0.196,
+      "ndwi": 0.54,
+      "albedo": 0.359,
+      "built_frac": 1.0,
+      "tree_frac": -0.159,
+      "elevation": -0.33,
+      "slope": -0.303,
+      "dist_to_water_m": -0.021
+    },
+    "tree_frac": {
+      "ndvi": 0.569,
+      "ndbi": -0.399,
+      "ndwi": -0.521,
+      "albedo": -0.265,
+      "built_frac": -0.159,
+      "tree_frac": 1.0,
+      "elevation": -0.192,
+      "slope": -0.056,
+      "dist_to_water_m": -0.026
+    },
+    "elevation": {
+      "ndvi": -0.103,
+      "ndbi": 0.393,
+      "ndwi": -0.067,
+      "albedo": -0.075,
+      "built_frac": -0.33,
+      "tree_frac": -0.192,
+      "elevation": 1.0,
+      "slope": 0.625,
+      "dist_to_water_m": 0.162
+    },
+    "slope": {
+      "ndvi": -0.017,
+      "ndbi": 0.362,
+      "ndwi": -0.113,
+      "albedo": -0.112,
+      "built_frac": -0.303,
+      "tree_frac": -0.056,
+      "elevation": 0.625,
+      "slope": 1.0,
+      "dist_to_water_m": 0.149
+    },
+    "dist_to_water_m": {
+      "ndvi": 0.014,
+      "ndbi": 0.06,
+      "ndwi": -0.038,
+      "albedo": -0.017,
+      "built_frac": -0.021,
+      "tree_frac": -0.026,
+      "elevation": 0.162,
+      "slope": 0.149,
+      "dist_to_water_m": 1.0
+    }
+  },
+  "season_cv_breakdown": {
+    "pre_monsoon": {
+      "rmse_c": 2.1853,
+      "mae_c": 1.7147,
+      "r2": 0.6428,
+      "bias_c": 0.0511,
+      "n": 235715
+    },
+    "winter": {
+      "rmse_c": 1.5339,
+      "mae_c": 1.2019,
+      "r2": 0.6816,
+      "bias_c": -0.3755,
+      "n": 39459
+    }
+  },
+  "landcover_test_breakdown": {
+    "Built-up (>=50%)": {
+      "rmse_c": 1.75,
+      "mae_c": 1.3849,
+      "r2": 0.5194,
+      "bias_c": 0.4942,
+      "n": 23054
+    },
+    "Open / Sparse / Veg": {
+      "rmse_c": 2.3202,
+      "mae_c": 1.842,
+      "r2": 0.4607,
+      "bias_c": -0.1087,
+      "n": 37125
+    },
+    "Tree Canopy (>=25%)": {
+      "rmse_c": 2.0376,
+      "mae_c": 1.6058,
+      "r2": 0.5991,
+      "bias_c": -0.0457,
+      "n": 14934
+    }
+  },
+  "matched_cell_empirical_check": {
+    "strata": [
+      {
+        "built_stratum": "<0.25",
+        "elev_stratum": "low",
+        "n_pixels": 39023,
+        "delta_ndvi_iqr": 0.236,
+        "lst_diff_high_minus_low_c": -8.148,
+        "empirical_slope_per_0_1_ndvi_c": -3.445
+      },
+      {
+        "built_stratum": "<0.25",
+        "elev_stratum": "mid",
+        "n_pixels": 38160,
+        "delta_ndvi_iqr": 0.18,
+        "lst_diff_high_minus_low_c": -8.24,
+        "empirical_slope_per_0_1_ndvi_c": -4.57
+      },
+      {
+        "built_stratum": "<0.25",
+        "elev_stratum": "high",
+        "n_pixels": 63184,
+        "delta_ndvi_iqr": 0.09,
+        "lst_diff_high_minus_low_c": -3.96,
+        "empirical_slope_per_0_1_ndvi_c": -4.379
+      },
+      {
+        "built_stratum": "0.25-0.5",
+        "elev_stratum": "low",
+        "n_pixels": 10585,
+        "delta_ndvi_iqr": 0.18,
+        "lst_diff_high_minus_low_c": -5.633,
+        "empirical_slope_per_0_1_ndvi_c": -3.124
+      },
+      {
+        "built_stratum": "0.25-0.5",
+        "elev_stratum": "mid",
+        "n_pixels": 10359,
+        "delta_ndvi_iqr": 0.186,
+        "lst_diff_high_minus_low_c": -7.201,
+        "empirical_slope_per_0_1_ndvi_c": -3.875
+      },
+      {
+        "built_stratum": "0.25-0.5",
+        "elev_stratum": "high",
+        "n_pixels": 4467,
+        "delta_ndvi_iqr": 0.108,
+        "lst_diff_high_minus_low_c": -3.767,
+        "empirical_slope_per_0_1_ndvi_c": -3.499
+      },
+      {
+        "built_stratum": "0.5-0.75",
+        "elev_stratum": "low",
+        "n_pixels": 10417,
+        "delta_ndvi_iqr": 0.138,
+        "lst_diff_high_minus_low_c": -4.388,
+        "empirical_slope_per_0_1_ndvi_c": -3.184
+      },
+      {
+        "built_stratum": "0.5-0.75",
+        "elev_stratum": "mid",
+        "n_pixels": 10546,
+        "delta_ndvi_iqr": 0.164,
+        "lst_diff_high_minus_low_c": -6.303,
+        "empirical_slope_per_0_1_ndvi_c": -3.837
+      },
+      {
+        "built_stratum": "0.5-0.75",
+        "elev_stratum": "high",
+        "n_pixels": 3812,
+        "delta_ndvi_iqr": 0.101,
+        "lst_diff_high_minus_low_c": -3.505,
+        "empirical_slope_per_0_1_ndvi_c": -3.462
+      },
+      {
+        "built_stratum": ">0.75",
+        "elev_stratum": "low",
+        "n_pixels": 18550,
+        "delta_ndvi_iqr": 0.096,
+        "lst_diff_high_minus_low_c": -2.329,
+        "empirical_slope_per_0_1_ndvi_c": -2.424
+      },
+      {
+        "built_stratum": ">0.75",
+        "elev_stratum": "mid",
+        "n_pixels": 19504,
+        "delta_ndvi_iqr": 0.107,
+        "lst_diff_high_minus_low_c": -3.704,
+        "empirical_slope_per_0_1_ndvi_c": -3.458
+      },
+      {
+        "built_stratum": ">0.75",
+        "elev_stratum": "high",
+        "n_pixels": 7108,
+        "delta_ndvi_iqr": 0.082,
+        "lst_diff_high_minus_low_c": -1.923,
+        "empirical_slope_per_0_1_ndvi_c": -2.35
+      }
+    ],
+    "mean_empirical_lst_change_per_0_1_ndvi_c": -3.467
+  },
+  "ward_summary": {
+    "Aundh": {
+      "cells": 746,
+      "mean_lst_c": 46.1,
+      "mean_ndvi": 0.277,
+      "mean_cooling_c": 1.28
+    },
+    "Bhawani Peth": {
+      "cells": 123,
+      "mean_lst_c": 43.58,
+      "mean_ndvi": 0.321,
+      "mean_cooling_c": 0.36
+    },
+    "Bibwewadi": {
+      "cells": 132,
+      "mean_lst_c": 43.79,
+      "mean_ndvi": 0.228,
+      "mean_cooling_c": 1.0
+    },
+    "Dhankwadi": {
+      "cells": 1175,
+      "mean_lst_c": 45.42,
+      "mean_ndvi": 0.213,
+      "mean_cooling_c": 1.72
+    },
+    "Dhole Patil": {
+      "cells": 232,
+      "mean_lst_c": 43.6,
+      "mean_ndvi": 0.365,
+      "mean_cooling_c": 0.73
+    },
+    "Kasba Vishrambaugwada": {
+      "cells": 68,
+      "mean_lst_c": 44.76,
+      "mean_ndvi": 0.248,
+      "mean_cooling_c": 0.3
+    },
+    "Kondhwa-wanawdi": {
+      "cells": 1624,
+      "mean_lst_c": 46.34,
+      "mean_ndvi": 0.236,
+      "mean_cooling_c": 1.7
+    },
+    "Kothrud": {
+      "cells": 426,
+      "mean_lst_c": 45.07,
+      "mean_ndvi": 0.267,
+      "mean_cooling_c": 1.6
+    },
+    "Nagar Road": {
+      "cells": 2086,
+      "mean_lst_c": 49.02,
+      "mean_ndvi": 0.218,
+      "mean_cooling_c": 2.4
+    },
+    "Sahkar Nagar": {
+      "cells": 145,
+      "mean_lst_c": 42.37,
+      "mean_ndvi": 0.305,
+      "mean_cooling_c": 0.77
+    },
+    "Sangamwadi": {
+      "cells": 205,
+      "mean_lst_c": 44.16,
+      "mean_ndvi": 0.348,
+      "mean_cooling_c": 0.77
+    },
+    "Shivajinagar - Ghole Road": {
+      "cells": 196,
+      "mean_lst_c": 43.62,
+      "mean_ndvi": 0.351,
+      "mean_cooling_c": 0.77
+    },
+    "Tillak Rasta": {
+      "cells": 104,
+      "mean_lst_c": 42.25,
+      "mean_ndvi": 0.344,
+      "mean_cooling_c": 0.3
+    },
+    "Warje-karvenager": {
+      "cells": 1038,
+      "mean_lst_c": 44.71,
+      "mean_ndvi": 0.278,
+      "mean_cooling_c": 1.22
+    }
+  },
+  "v1_to_v2_top10_shift": {
+    "v1_top10": [
+      "cell_250m_5376",
+      "cell_250m_4782",
+      "cell_250m_5084",
+      "cell_250m_4783",
+      "cell_250m_5774",
+      "cell_250m_5283",
+      "cell_250m_4781",
+      "cell_250m_4882",
+      "cell_250m_5487",
+      "cell_250m_5882"
+    ],
+    "v2_top10": [
+      "cell_250m_4782",
+      "cell_250m_4684",
+      "cell_250m_4783",
+      "cell_250m_4683",
+      "cell_250m_3505",
+      "cell_250m_4681",
+      "cell_250m_4682",
+      "cell_250m_4781",
+      "cell_250m_4585",
+      "cell_250m_4780"
+    ],
+    "overlap_count": 3
+  },
+  "limitations": [
+    "Landsat thermal band has 100m native spatial resolution and reflects daytime radiometric surface skin temperature (~10:57 AM IST), NOT ambient 2m air temperature or nocturnal urban heat.",
+    "Observational LST-NDVI associations do NOT establish causal cooling from planting trees; counterfactual deltas are restricted to greenable area and comparable urban form strata.",
+    "WorldCover 2021 v200 and Copernicus GLO-30 DEM are static base layers paired across 2022-2025 Landsat scenes."
+  ]
+}

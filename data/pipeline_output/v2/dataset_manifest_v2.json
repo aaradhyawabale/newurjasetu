@@ -1,0 +1,154 @@
+{
+  "manifest_version": "2.0.0",
+  "generated_at": "2027-01-01T05:35:57.807462+00:00",
+  "pipeline_script": "scripts/pipeline/build_dataset_v2.py",
+  "target_crs": "EPSG:32643",
+  "native_training_resolution_m": 100.0,
+  "planner_cell_resolution_m": 250,
+  "bbox_wgs84": [
+    73.731787,
+    18.385364,
+    74.018537,
+    18.621772
+  ],
+  "row_counts": {
+    "total_100m_rows": 350287,
+    "train_cv_100m_rows": 275174,
+    "test_holdout_100m_rows": 75113,
+    "planner_250m_cells_total": 8303,
+    "planner_250m_cells_valid_lst": 8300
+  },
+  "static_sources": {
+    "cop_dem_glo_30": {
+      "items": [
+        "Copernicus_DSM_COG_10_N18_00_E074_00_DEM",
+        "Copernicus_DSM_COG_10_N18_00_E073_00_DEM"
+      ],
+      "license": "Copernicus Open Access Policy (CC-BY-4.0 / ESA)",
+      "resolution_m": 30
+    },
+    "esa_worldcover_2021_v200": {
+      "id": "ESA_WorldCover_10m_2021_v200_N18E072",
+      "license": "CC-BY-4.0 (ESA WorldCover consortium 2021)",
+      "native_resolution_m": 10
+    }
+  },
+  "scenes": [
+    {
+      "label": "2022-04-03",
+      "split": "train_cv",
+      "season": "pre_monsoon",
+      "landsat_scene": {
+        "id": "LC09_L2SP_147047_20220403_02_T1",
+        "datetime": "2022-04-03T05:27:45.895381Z",
+        "cloud_cover_pct": 0.01,
+        "valid_land_pixels_100m": 79250
+      },
+      "sentinel2_scene": {
+        "id": "S2B_MSIL2A_20220330T052639_R105_T43QCA_20240522T115955",
+        "datetime": "2022-03-30T05:26:39.024000Z",
+        "cloud_cover_pct": 0.000654,
+        "processing_baseline": "05.10",
+        "radiometric_dn_offset_applied": -1000.0
+      },
+      "scene_median_lst_c": 44.483
+    },
+    {
+      "label": "2023-04-22",
+      "split": "train_cv",
+      "season": "pre_monsoon",
+      "landsat_scene": {
+        "id": "LC09_L2SP_147047_20230422_02_T1",
+        "datetime": "2023-04-22T05:27:39.760219Z",
+        "cloud_cover_pct": 0.09,
+        "valid_land_pixels_100m": 79115
+      },
+      "sentinel2_scene": {
+        "id": "S2B_MSIL2A_20230404T052649_R105_T43QCA_20240825T171646",
+        "datetime": "2023-04-04T05:26:49.024000Z",
+        "cloud_cover_pct": 0.000126,
+        "processing_baseline": "05.10",
+        "radiometric_dn_offset_applied": -1000.0
+      },
+      "scene_median_lst_c": 46.296
+    },
+    {
+      "label": "2023-12-10",
+      "split": "train_cv",
+      "season": "winter",
+      "landsat_scene": {
+        "id": "LC08_L2SP_147047_20231210_02_T1",
+        "datetime": "2023-12-10T05:27:57.067053Z",
+        "cloud_cover_pct": 0.04,
+        "valid_land_pixels_100m": 39769
+      },
+      "sentinel2_scene": {
+        "id": "S2B_MSIL2A_20231210T053219_R105_T43QCA_20241101T190133",
+        "datetime": "2023-12-10T05:32:19.024000Z",
+        "cloud_cover_pct": 0.039517,
+        "processing_baseline": "05.10",
+        "radiometric_dn_offset_applied": -1000.0
+      },
+      "scene_median_lst_c": 33.848
+    },
+    {
+      "label": "2024-04-08",
+      "split": "train_cv",
+      "season": "pre_monsoon",
+      "landsat_scene": {
+        "id": "LC09_L2SP_147047_20240408_02_T1",
+        "datetime": "2024-04-08T05:27:47.855325Z",
+        "cloud_cover_pct": 0.0,
+        "valid_land_pixels_100m": 79482
+      },
+      "sentinel2_scene": {
+        "id": "S2A_MSIL2A_20240413T052651_R105_T43QCA_20240413T112626",
+        "datetime": "2024-04-13T05:26:51.024000Z",
+        "cloud_cover_pct": 7e-05,
+        "processing_baseline": "05.10",
+        "radiometric_dn_offset_applied": -1000.0
+      },
+      "scene_median_lst_c": 48.142
+    },
+    {
+      "label": "2025-04-27",
+      "split": "test_holdout",
+      "season": "pre_monsoon",
+      "landsat_scene": {
+        "id": "LC09_L2SP_147047_20250427_02_T1",
+        "datetime": "2025-04-27T05:27:33.031721Z",
+        "cloud_cover_pct": 0.24,
+        "valid_land_pixels_100m": 75815
+      },
+      "sentinel2_scene": {
+        "id": "S2C_MSIL2A_20250428T052711_R105_T43QCA_20250428T103005",
+        "datetime": "2025-04-28T05:27:11.025000Z",
+        "cloud_cover_pct": 0.000494,
+        "processing_baseline": "05.11",
+        "radiometric_dn_offset_applied": -1000.0
+      },
+      "scene_median_lst_c": 47.815
+    }
+  ],
+  "pre_registered_split": {
+    "train_cv_dates": [
+      "2022-04-03",
+      "2023-04-22",
+      "2023-12-10",
+      "2024-04-08"
+    ],
+    "test_holdout_date": "2025-04-27",
+    "target_variable": "lst_anomaly_c (scene-relative LST - scene_median_lst_c)",
+    "notes": "Thermal native 100m training avoids pseudo-replication from 30m resampling; Sentinel-2 Baseline >=04.00 (-1000 DN) offset applied consistently."
+  },
+  "artifacts": {
+    "training_table_100m_v2_csv": {
+      "path": "data/pipeline_output/v2\\training_table_100m_v2.csv",
+      "sha256": "76f041fcebd0ea5f6b76fd3aaa21e12e7d2479a1dd4393eacc76c57ac06055a1"
+    },
+    "aggregates_250m_v2_json": {
+      "path": "data/pipeline_output/v2\\aggregates_250m_v2.json",
+      "sha256": "4101e010c02a171b2a4f35b889d1d05349dd40f91f92cd5802b55b37d0481c98"
+    }
+  }
+}

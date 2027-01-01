@@ -29,6 +29,9 @@ __pycache__/
 # Generated training pipeline test outputs
 data/train_model_test_output/
 data/train_model_fail_test/
+data/pipeline_output/v2/training_table_100m_v2.csv
+data/pipeline_output/v2/aggregates_250m_v2.json
+data/pipeline_output/v2/model_artifact_v2.pkl
 videos/
 video_tools/
 .venv/

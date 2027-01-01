@@ -4,8 +4,7 @@
 **Last Updated**: 2026-12-31  
 
 ## Next Actions
-1. Execute **Batch 6 & 7 (Phase 4 & 4B — ML, Data, Science & Claims Ledger)**: immediately remove synthetic `0.96°C` held-out metrics & label prototype artifacts honestly across UI/PDFs/AI; probe Planetary Computer STAC; build versioned feature-flagged real-data pipeline & spatial CV + independent holdout evaluation; author `11_CLAIMS_LEDGER.md` & `05..07` reports.
-2. Execute **Batch 8 (Phase 5 & 6 — Performance, Regression, Rehearsal & Final Reports)**: client dedupe, perf/test fixes, Playwright screenshot comparisons, timed demo rehearsal, and complete `03`, `08`, `09`, `10` reports with jury verdict.
+1. Execute **Batch 8 (Phase 5 & 6 — Performance, Regression, Rehearsal & Final Reports)**: dedupe client fetches, resolve `map-performance.test.ts` / `api.test.ts` / `pmc-candidate-boundary.test.ts`, run full Vitest + typecheck + lint + build + Playwright regression across all desktop & mobile routes, execute timed 4-min demo rehearsal (incl. offline), and author `03`, `08`, `09`, `10` reports with jury verdict.
 
 ---
 
@@ -30,8 +29,8 @@
 | AUD-015 | P1 | `spatial-validation.ts`, `geometry.ts`, `weight-profiles.ts`, `shadow-engine.ts`, `smart-fit.ts` | Bounds first-vertex only, `MultiPolygon`/multi-geom gaps, silent `union`/`buffer` catches, weight rounding (`0.999`) | FIXED | `engine-spatial-fixes.test.ts` + `numerical-verification.test.ts` (`pyproj`, `pvlib`, `scipy.optimize.milp` 1.531% gap) |
 | AUD-016 | P1 | `heat-engine/loader.ts`, `bridge-planner.ts`, `snapshot-loader.ts`, `copilot/route.ts` | Synthetic QA fallback (`43800`), fake road synthesis, `fresh_hit` snapshot tag, unauth/static copilot bypass | FIXED | `batch4-honesty-fallbacks.test.ts` + `bridge-siting.test.ts` + `copilot-api.test.ts` + `copilot-nugen-contract.test.ts` |
 | AUD-017 | P1 | `CityOverviewDashboard.tsx`, `src/app/legacy/method/page.tsx`, `SiteLayout.tsx`, `LandingPage.tsx` | `/legacy` React hydration error (`en-IN` vs `en-US`), `/legacy/method` mobile overflow, event branding & `~600` mock copy | FIXED | `verify_batch5.mjs` (`legacyErrors: []`, `legacyMethodOverflow: false`) + `batch5-layout-state-wards.test.ts` |
-| AUD-018 | P2 | `model_card.json`, `solar_model_card.json`, `green_loss.json`, UI, PDFs, `advisor.ts`, `heat-responder.ts` | Synthetic model/pipelines presented as empirical; fabricated `0.96°C` held-out RMSE | OPEN | Pending |
-| AUD-019 | P2 | `scripts/pipeline/*.py`, `scripts/process_satellite_heat.py` | Real satellite dataset, spatial CV + independent test, causal bounds, green loss & solar physical model | OPEN | Pending |
-| AUD-020 | P2 | Canonical totals & `11_CLAIMS_LEDGER.md` | Unified source for wards, population (`10.99M`), LST (`46.3°C`), NDVI (`0.514`), cells (`8,302`/`8,303`), stations | OPEN | Pending |
+| AUD-018 | P2 | `model_card.json`, `solar_model_card.json`, `green_loss.json`, UI, PDFs, `advisor.ts`, `heat-responder.ts` | Synthetic v1 model/pipelines presented as empirical; fabricated `0.96°C` held-out RMSE & fake SCADA R² | FIXED | `batch6-truthfulness-gate.test.ts` + commit `4952e3c` + dynamic `executeGetModelCardTool()` |
+| AUD-019 | P2 | `scripts/pipeline/*_v2.py`, `src/server/priority/loader.ts`, `public/data/priority/v2/` | Real STAC dataset (350,287 100m rows), spatial CV + unseen 2025-04-27 holdout (`RMSE=2.104°C`, `R²=0.672`), conformal uncertainty, S2 harmonized `green_loss_v2.py`, IEC-61215 solar, `URJASETU_HEAT_MODEL_VERSION` rollback | FIXED | `v2-pipeline-parity.test.ts` + `numerical-verification.test.ts` (ILP gap 0.000%) |
+| AUD-020 | P2 | Canonical totals & `docs/remediation/11_CLAIMS_LEDGER.md` | Unified source & judge ledger for `5.79°C`, `98.4%`, hectares, population (`10.99M`), LST baselines, cells (`8,303`), wards (`14`), stations (`13`) | FIXED | Measured & reconciled in `11_CLAIMS_LEDGER.md` |
 | AUD-021 | P3 | `vitest.config.ts`, `tests/*`, `requirements.txt` | Isolated SQLite test DB, Python deps & Windows runner fixes | IN PROGRESS | Baseline failed 11/59 suites |
 | AUD-022 | P3 | Client fetch dedupe, `LandingPage`, `MethodPage`, `GreenLossPage`, `map-performance` | Redundant `/api/model-card` & `/api/plans` fetches, stale copy (`PCCOE`, `~600`, `2023 vs 2024`), perf thresholds | OPEN | Baseline Playwright + Vitest measured |

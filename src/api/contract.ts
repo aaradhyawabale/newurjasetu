@@ -87,6 +87,11 @@ export interface ModelScene {
 }
 
 export interface ModelCard {
+  model_name?: string;
+  version?: string;
+  prototype_status?: string;
+  is_validated?: boolean;
+  framework?: string;
   cv_rmse_c: number | null; // Cross-validation RMSE in °C
   cv_r2: number | null; // R² score
   held_out_rmse_c: number | null; // Held-out test RMSE in °C
@@ -111,6 +116,8 @@ export interface ModelCard {
 }
 
 export interface SolarModelCard {
+  prototype_status?: string;
+  is_validated?: boolean;
   gamma_pct_per_c: number; // Empirical loss % per °C above STC 25°C
   gamma_ci_low: number;
   gamma_ci_high: number;

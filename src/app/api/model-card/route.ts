@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { 
   getPriorityModelCardSync, 
+  getSolarModelCardSync,
   isPriorityDataAvailable 
 } from '@/server/priority/loader';
 
 export const dynamic = 'force-dynamic';
 
 const ModelCardQuerySchema = z.object({
-  format: z.enum(['json', 'summary']).optional().default('json')
+  format: z.enum(['json', 'summary']).optional().default('json'),
+  type: z.enum(['heat', 'solar']).optional().default('heat')
 });
 
 export async function GET(req: NextRequest) {
@@ -25,6 +27,17 @@ export async function GET(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    if (validation.data.type === 'solar') {
+      const solarCard = getSolarModelCardSync();
+      if (!solarCard) {
+        return NextResponse.json(
+          { error: 'Solar model card artifact is not available on the server.', status: 'UNAVAILABLE' },
+          { status: 503 }
+        );
+      }
+      return NextResponse.json(solarCard);
     }
 
     if (!isPriorityDataAvailable()) {

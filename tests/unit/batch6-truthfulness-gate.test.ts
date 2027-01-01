@@ -4,6 +4,7 @@ import path from "node:path";
 import { executeGetModelCardTool } from "@/server/ai/advisor";
 import { generateHeatPlannerResponse } from "@/server/ai/heat-responder";
 import { MOCK_MODEL_CARD } from "@/api/mock/data";
+import { clearPriorityCache } from "@/server/priority/loader";
 
 const ROOT = process.cwd();
 
@@ -40,9 +41,18 @@ describe("Phase 4.1: Synthetic Prototype Labelling & Fabricated Metric Removal",
 
   it("AI tools, responder, and mock model card do not present fabricated 0.96 held-out RMSE", () => {
     expect(MOCK_MODEL_CARD.held_out_rmse_c).toBeNull();
-    const card = executeGetModelCardTool();
-    expect(card.is_validated).toBe(false);
-    expect(card.metrics.held_out_scene_rmse_c).toBeNull();
+    const prev = process.env.URJASETU_HEAT_MODEL_VERSION;
+    try {
+      process.env.URJASETU_HEAT_MODEL_VERSION = "v1";
+      clearPriorityCache();
+      const card = executeGetModelCardTool();
+      expect(card.is_validated).toBe(false);
+      expect(card.metrics.held_out_scene_rmse_c).toBeNull();
+    } finally {
+      if (prev === undefined) delete process.env.URJASETU_HEAT_MODEL_VERSION;
+      else process.env.URJASETU_HEAT_MODEL_VERSION = prev;
+      clearPriorityCache();
+    }
 
     const r1 = generateHeatPlannerResponse("What is the ensemble robustness?");
     expect(r1.reply.toLowerCase()).toContain("synthetic prototype");

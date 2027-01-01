@@ -187,6 +187,11 @@ export async function getModelCard(): Promise<ModelCard> {
       }
 
       const scenes: Array<{ sensor: string; date: string }> = [];
+      if (Array.isArray(data.dates?.landsat_train_scenes)) {
+        for (const dt of data.dates.landsat_train_scenes) {
+          scenes.push({ sensor: 'Landsat 8/9 C2 L2 + Sentinel-2 L2A', date: String(dt) });
+        }
+      }
       if (data.dates?.landsat9_overpass) {
         scenes.push({
           sensor: 'Landsat 9 TIRS-2 ST_B10',
@@ -201,12 +206,17 @@ export async function getModelCard(): Promise<ModelCard> {
       }
       if (data.dates?.held_out_scene_date) {
         scenes.push({
-          sensor: 'Held-Out Validation Scene',
+          sensor: 'Held-Out Validation Scene (Landsat 9)',
           date: new Date(data.dates.held_out_scene_date).toISOString().split('T')[0],
         });
       }
 
       return {
+        model_name: data.model_name,
+        version: data.version,
+        prototype_status: data.prototype_status,
+        is_validated: data.is_validated,
+        framework: data.framework,
         cv_rmse_c: typeof rmseRaw === 'number' ? Number(rmseRaw.toFixed(2)) : null,
         cv_r2: typeof r2Raw === 'number' ? Number(r2Raw.toFixed(2)) : null,
         held_out_rmse_c: typeof heldOutRaw === 'number' ? Number(heldOutRaw.toFixed(2)) : null,
@@ -246,7 +256,10 @@ export async function getSolarModelCard(): Promise<SolarModelCard> {
     return { ...MOCK_SOLAR_MODEL_CARD };
   }
 
-  const res = await fetch('/data/priority/solar_model_card.json');
+  let res = await fetch('/api/model-card?type=solar');
+  if (!res.ok) {
+    res = await fetch('/data/priority/solar_model_card.json');
+  }
   if (!res.ok) throw new Error(`Solar model card artifact not found: ${res.status} ${res.statusText}`);
   const data = await res.json();
   const tp = data.temperature_penalty || {};
@@ -260,6 +273,8 @@ export async function getSolarModelCard(): Promise<SolarModelCard> {
   }
 
   return {
+    prototype_status: data.prototype_status,
+    is_validated: data.is_validated,
     gamma_pct_per_c: gamma,
     gamma_ci_low: Array.isArray(ci) && typeof ci[0] === 'number' ? ci[0] : gamma,
     gamma_ci_high: Array.isArray(ci) && typeof ci[1] === 'number' ? ci[1] : gamma,

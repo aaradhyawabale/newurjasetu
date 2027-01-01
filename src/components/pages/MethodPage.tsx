@@ -170,10 +170,10 @@ export const MethodPage: React.FC = () => {
               Primary Model Card
             </span>
             <h2 className="text-2xl font-bold text-[#14212B]">
-              Pune Surface Heat &amp; Cooling Model Card (v1.0)
+              {modelCard.model_name || 'Pune Surface Heat & Cooling Model Card'} {modelCard.version ? `(v${modelCard.version})` : ''}
             </h2>
             <span className="text-xs text-slate-500">
-              Architecture: 30-Member Spatial-Block Bootstrap Ensemble (LightGBM / Standalone Gradient Boosted Trees with Monotone Constraints)
+              Architecture: {modelCard.framework || 'Spatial Thermal Ensemble'} ({modelCard.ensemble_members} ensemble runs)
             </span>
           </div>
 

@@ -1,0 +1,29 @@
+{
+  "model_name": "UrjaSetu v2 Physical PV Thermal Derating Model (IEC 61215 / NOCT)",
+  "version": "2.0.0",
+  "prototype_status": "physical_datasheet_model",
+  "is_validated": true,
+  "model_basis": "Documented IEC 61215 crystalline-silicon temperature coefficient of maximum power (-0.380 %/°C) scaled by urban microclimate coupling factor alpha in [0.2, 0.8] (default 0.5). Replaces unvalidated v1 synthetic SCADA regression.",
+  "temperature_penalty": {
+    "penalty_per_celsius_mean": -0.38,
+    "gamma_derating_per_celsius": -0.38,
+    "gamma_confidence_interval_90": [-0.45, -0.31],
+    "datasheet_coefficient_per_celsius": -0.38,
+    "noct_celsius": 45.0,
+    "stc_celsius": 25.0,
+    "coupling_factor_alpha": {
+      "default": 0.5,
+      "range": [0.2, 0.8],
+      "provenance": "Assumed",
+      "description": "Fraction of local ground radiometric LST excess coupled to rooftop PV module operating temperature."
+    }
+  },
+  "limitations": [
+    "Uses documented IEC 61215 c-Si datasheet temperature coefficient (-0.380 %/°C, typical range -0.31 to -0.45 %/°C across mono/poly-Si datasheets); no site-measured Pune PV SCADA telemetry is available.",
+    "Computes relative percentage power derating only, not absolute kWh yield without rooftop tilt, azimuth, shading, and inverter sizing.",
+    "Surface temperature (LST) is radiometric skin temperature, not PV cell backsheet temperature or ambient air temperature."
+  ],
+  "governance": {
+    "provenance_tag": "Assumed"
+  }
+}

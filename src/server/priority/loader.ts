@@ -16,6 +16,40 @@ export * from './types';
  * Feature flag identifier for Priority Engine Mode
  */
 export const FEATURE_FLAG_PRIORITY_MODE = 'NEXT_PUBLIC_PRIORITY_MODE';
+export const FEATURE_FLAG_MODEL_VERSION = 'URJASETU_HEAT_MODEL_VERSION';
+
+export function getActiveModelVersion(): 'v1' | 'v2' {
+  const envVer = process.env.URJASETU_HEAT_MODEL_VERSION?.trim().toLowerCase();
+  if (envVer === 'v1') return 'v1';
+  if (envVer === 'v2') return 'v2';
+  // Promote v2 automatically only if validated v2 artifacts exist on disk
+  try {
+    const v2Card = path.join(process.cwd(), 'public', 'data', 'priority', 'v2', 'model_card.json');
+    if (fs.existsSync(v2Card)) {
+      const parsed = JSON.parse(fs.readFileSync(v2Card, 'utf-8'));
+      if (parsed?.is_validated === true) return 'v2';
+    }
+  } catch {
+    // Fallback to v1
+  }
+  return 'v1';
+}
+
+export function getPriorityArtifactPaths() {
+  const ver = getActiveModelVersion();
+  const dir = ver === 'v2'
+    ? path.join(process.cwd(), 'public', 'data', 'priority', 'v2')
+    : path.join(process.cwd(), 'public', 'data', 'priority');
+  return {
+    version: ver,
+    dir,
+    cellsFile: path.join(dir, 'cells.json'),
+    ensembleFile: path.join(dir, 'ensemble_effects.bin'),
+    modelCardFile: path.join(dir, 'model_card.json'),
+    greenLossFile: path.join(dir, 'green_loss.json'),
+    solarModelCardFile: path.join(dir, 'solar_model_card.json'),
+  };
+}
 
 /**
  * Check whether Priority Mode feature flag is enabled
@@ -42,17 +76,27 @@ export const SOLAR_MODEL_CARD_FILE = path.join(PRIORITY_DATA_DIR, 'solar_model_c
  */
 export const ENSEMBLE_MEMBERS_PER_CELL = 30;
 
-// In-memory typed caches for high-throughput zero-copy reads
+// In-memory typed caches for high-throughput zero-copy reads (keyed by active version)
+let cachedVersion: string | null = null;
 let cachedCells: PriorityCell[] | null = null;
 let cachedModelCard: PriorityModelCard | null = null;
 let cachedEnsembleBuffer: Float32Array | null = null;
 let cachedGreenLoss: GreenLossDataset | null = null;
 let cachedSolarModelCard: SolarModelCard | null = null;
 
+function ensureVersionCacheCoherence(): void {
+  const active = getActiveModelVersion();
+  if (cachedVersion && cachedVersion !== active) {
+    clearPriorityCache();
+  }
+  cachedVersion = active;
+}
+
 /**
  * Reset server-side memory caches (useful during tests or hot-reloading)
  */
 export function clearPriorityCache(): void {
+  cachedVersion = null;
   cachedCells = null;
   cachedModelCard = null;
   cachedEnsembleBuffer = null;
@@ -65,10 +109,11 @@ export function clearPriorityCache(): void {
  */
 export function isPriorityDataAvailable(): boolean {
   try {
+    const p = getPriorityArtifactPaths();
     return (
-      fs.existsSync(CELLS_FILE) &&
-      fs.existsSync(ENSEMBLE_FILE) &&
-      fs.existsSync(MODEL_CARD_FILE)
+      fs.existsSync(p.cellsFile) &&
+      fs.existsSync(p.ensembleFile) &&
+      fs.existsSync(p.modelCardFile)
     );
   } catch {
     return false;
@@ -79,17 +124,19 @@ export function isPriorityDataAvailable(): boolean {
  * Synchronously load and parse 250m priority cells from cells.json
  */
 export function getPriorityCellsSync(): PriorityCell[] {
+  ensureVersionCacheCoherence();
   if (cachedCells) {
     return cachedCells;
   }
 
-  if (!fs.existsSync(CELLS_FILE)) {
+  const { cellsFile } = getPriorityArtifactPaths();
+  if (!fs.existsSync(cellsFile)) {
     throw new Error(
-      `Priority cells artifact not found at ${CELLS_FILE}. Ensure public/data/priority/cells.json exists.`
+      `Priority cells artifact not found at ${cellsFile}. Ensure cells.json exists.`
     );
   }
 
-  const raw = fs.readFileSync(CELLS_FILE, 'utf-8');
+  const raw = fs.readFileSync(cellsFile, 'utf-8');
   const parsed = JSON.parse(raw);
 
   if (!Array.isArray(parsed)) {
@@ -138,17 +185,19 @@ export async function loadPriorityCells(): Promise<PriorityCell[]> {
  * Synchronously load priority model card from model_card.json
  */
 export function getPriorityModelCardSync(): PriorityModelCard {
+  ensureVersionCacheCoherence();
   if (cachedModelCard) {
     return cachedModelCard;
   }
 
-  if (!fs.existsSync(MODEL_CARD_FILE)) {
+  const { modelCardFile } = getPriorityArtifactPaths();
+  if (!fs.existsSync(modelCardFile)) {
     throw new Error(
-      `Priority model card not found at ${MODEL_CARD_FILE}. Ensure public/data/priority/model_card.json exists.`
+      `Priority model card not found at ${modelCardFile}. Ensure model_card.json exists.`
     );
   }
 
-  const raw = fs.readFileSync(MODEL_CARD_FILE, 'utf-8');
+  const raw = fs.readFileSync(modelCardFile, 'utf-8');
   cachedModelCard = JSON.parse(raw) as PriorityModelCard;
   return cachedModelCard;
 }
@@ -165,17 +214,19 @@ export async function loadPriorityModelCard(): Promise<PriorityModelCard> {
  * File format: IEEE 754 32-bit floats, length = num_cells * 30
  */
 export function getEnsembleEffectsSync(): Float32Array {
+  ensureVersionCacheCoherence();
   if (cachedEnsembleBuffer) {
     return cachedEnsembleBuffer;
   }
 
-  if (!fs.existsSync(ENSEMBLE_FILE)) {
+  const { ensembleFile } = getPriorityArtifactPaths();
+  if (!fs.existsSync(ensembleFile)) {
     throw new Error(
-      `Priority ensemble binary not found at ${ENSEMBLE_FILE}. Ensure public/data/priority/ensemble_effects.bin exists.`
+      `Priority ensemble binary not found at ${ensembleFile}. Ensure ensemble_effects.bin exists.`
     );
   }
 
-  const fileBuffer = fs.readFileSync(ENSEMBLE_FILE);
+  const fileBuffer = fs.readFileSync(ensembleFile);
 
   // Validate byte length is divisible by 4 (Float32) and by 30 (members)
   if (fileBuffer.byteLength % (ENSEMBLE_MEMBERS_PER_CELL * 4) !== 0) {
@@ -345,7 +396,7 @@ export const getPriorityCellByIdSync = getPriorityCellById;
  */
 export function isGreenLossDataAvailable(): boolean {
   try {
-    return fs.existsSync(GREEN_LOSS_FILE);
+    return fs.existsSync(getPriorityArtifactPaths().greenLossFile);
   } catch {
     return false;
   }
@@ -355,18 +406,20 @@ export function isGreenLossDataAvailable(): boolean {
  * Synchronously load and cache the Green Loss Watch dataset
  */
 export function getGreenLossDataSync(): GreenLossDataset {
+  ensureVersionCacheCoherence();
   if (cachedGreenLoss) {
     return cachedGreenLoss;
   }
 
-  if (!fs.existsSync(GREEN_LOSS_FILE)) {
+  const { greenLossFile } = getPriorityArtifactPaths();
+  if (!fs.existsSync(greenLossFile)) {
     throw new Error(
-      `Green Loss dataset not found at ${GREEN_LOSS_FILE}. Please run scripts/pipeline/green_loss.py first.`
+      `Green Loss dataset not found at ${greenLossFile}. Please run scripts/pipeline/green_loss.py first.`
     );
   }
 
   try {
-    const raw = fs.readFileSync(GREEN_LOSS_FILE, 'utf-8');
+    const raw = fs.readFileSync(greenLossFile, 'utf-8');
     const parsed = JSON.parse(raw) as GreenLossDataset;
     cachedGreenLoss = parsed;
     return parsed;
@@ -395,23 +448,25 @@ export function getGreenLossWardAggregatesSync(): WardGreenLossAggregate[] {
  * Check whether solar model card artifact exists on disk
  */
 export function isSolarModelCardAvailable(): boolean {
-  return fs.existsSync(SOLAR_MODEL_CARD_FILE);
+  return fs.existsSync(getPriorityArtifactPaths().solarModelCardFile);
 }
 
 /**
  * Synchronously load and cache the Solar Heat Penalty model card
  */
 export function getSolarModelCardSync(): SolarModelCard | null {
+  ensureVersionCacheCoherence();
   if (cachedSolarModelCard) {
     return cachedSolarModelCard;
   }
 
-  if (!fs.existsSync(SOLAR_MODEL_CARD_FILE)) {
+  const { solarModelCardFile } = getPriorityArtifactPaths();
+  if (!fs.existsSync(solarModelCardFile)) {
     return null;
   }
 
   try {
-    const raw = fs.readFileSync(SOLAR_MODEL_CARD_FILE, 'utf-8');
+    const raw = fs.readFileSync(solarModelCardFile, 'utf-8');
     const parsed = JSON.parse(raw) as SolarModelCard;
     cachedSolarModelCard = parsed;
     return parsed;
