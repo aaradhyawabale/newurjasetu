@@ -19,6 +19,7 @@ import {
   Sun,
   BookOpen,
   Bookmark,
+  Zap,
 } from 'lucide-react';
 import { usePlan } from '@/context/PlanContext';
 
@@ -63,6 +64,17 @@ export const SiteHeader: React.FC = () => {
             Heat Planner
           </AppLink>
 
+          <AppLink
+            to="/ev"
+            className={`whitespace-nowrap shrink-0 transition-colors py-1 ${
+              isCurrent('/ev')
+                ? 'text-[#0F5C63] font-semibold border-b-2 border-[#0F5C63]'
+                : 'hover:text-[#14212B]'
+            }`}
+          >
+            EV Planner
+          </AppLink>
+
           {/* Tools Menu Grouped */}
           <div
             className="relative"
@@ -71,6 +83,7 @@ export const SiteHeader: React.FC = () => {
           >
             {(() => {
               const isToolsActive =
+                isCurrent('/ev') ||
                 isCurrent('/green-loss') ||
                 isCurrent('/interventions') ||
                 isCurrent('/green-cover') ||
@@ -205,10 +218,27 @@ export const SiteHeader: React.FC = () => {
                   <Sun className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                   <div>
                     <span className="text-xs font-semibold block text-[#14212B]">
-                      Solar & Shadow Simulator
+                      Solar &amp; Shadow Simulator
                     </span>
                     <span className="text-[11px] text-slate-500 block leading-tight">
-                      Suncalc geometric shadow & thermal penalty
+                      Suncalc geometric shadow &amp; thermal penalty
+                    </span>
+                  </div>
+                </AppLink>
+
+                <AppLink
+                  to="/ev"
+                  onClick={() => setToolsOpen(false)}
+                  className="flex items-start gap-2.5 px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-700 hover:text-[#0F5C63] transition-colors"
+                  role="menuitem"
+                >
+                  <Zap className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <div>
+                    <span className="text-xs font-semibold block text-[#14212B]">
+                      EV Siting Planner
+                    </span>
+                    <span className="text-[11px] text-slate-500 block leading-tight">
+                      6-criteria EV hub screening &amp; profiles
                     </span>
                   </div>
                 </AppLink>
@@ -307,6 +337,13 @@ export const SiteHeader: React.FC = () => {
               Heat Planner (Main Tool)
             </AppLink>
             <AppLink
+              to="/ev"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              EV Siting Planner
+            </AppLink>
+            <AppLink
               to="/green-loss"
               onClick={() => setMobileMenuOpen(false)}
               className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -386,6 +423,10 @@ export const SiteFooter: React.FC = () => {
           <span className="text-slate-300" aria-hidden="true">·</span>
           <span>Surface temperature is not air temperature</span>
           <span className="text-slate-300" aria-hidden="true">·</span>
+          <AppLink to="/ev" className="hover:text-[#0F5C63] font-semibold transition-colors">
+            EV Planner
+          </AppLink>
+          <span className="text-slate-300" aria-hidden="true">·</span>
           <AppLink to="/heat-planner" className="hover:text-[#0F5C63] font-semibold transition-colors">
             Heat Planner
           </AppLink>
@@ -402,8 +443,8 @@ export const DemoBanner: React.FC = () => {
       className="bg-[#14212B] text-slate-300 text-[11px] py-1.5 px-4 text-center border-b border-slate-800 flex items-center justify-center gap-2"
     >
       <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" aria-hidden="true" />
-      <span className="font-semibold tracking-wide text-white">DEMO DATA</span>
-      <span>— not real measurements. Generated for Grand Challenge evaluation.</span>
+      <span className="font-semibold tracking-wide text-white">PROTOTYPE DATA</span>
+      <span>— check Measured, Modelled, and Assumed provenance chips on every metric.</span>
       <AppLink
         to="/method"
         className="underline text-amber-300 hover:text-amber-200 ml-1 font-medium"

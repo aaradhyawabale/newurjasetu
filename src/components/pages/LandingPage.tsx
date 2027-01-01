@@ -31,6 +31,7 @@ import {
   CheckCircle2,
   Info,
   Check,
+  Zap,
 } from 'lucide-react';
 
 export const LandingPage: React.FC = () => {
@@ -112,6 +113,14 @@ export const LandingPage: React.FC = () => {
                 </AppLink>
 
                 <AppLink
+                  to="/ev"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-base font-bold text-[#0F5C63] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Zap className="w-4 h-4 text-[#0F5C63]" />
+                  <span>EV Siting Planner</span>
+                </AppLink>
+
+                <AppLink
                   to="/walkthrough"
                   data-tour="landing-hero-walkthrough"
                   className="inline-flex items-center justify-center gap-2 px-5 py-3.5 text-base font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
@@ -186,7 +195,7 @@ export const LandingPage: React.FC = () => {
                 See the heat
               </h3>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Satellite surface radiometry combines with electoral population registers to pinpoint
+                Satellite surface radiometry combines with spatial population density proxies to pinpoint
                 neighborhoods where extreme thermal skin temperatures coincide with dense human exposure.
               </p>
             </div>
@@ -350,6 +359,16 @@ export const LandingPage: React.FC = () => {
           />
 
           <ToolCard
+            to="/ev"
+            toolName="EV Siting Planner"
+            userGoalTitle="Screen & Compare EV Hub Locations"
+            description="Evaluate candidate charging hubs across 6 OSM & DEM criteria, 4 policy profiles, 24/65 caps, charger gap distances, and PDF reports."
+            icon={<Zap className="w-5 h-5" />}
+            tags={['6 EV Criteria', '4 Profiles', '500m / 2km Rings']}
+            badge="Multi-City EV"
+          />
+
+          <ToolCard
             to="/solar"
             toolName="Solar & Shadow Simulator"
             userGoalTitle="Simulate Shadows & Solar Penalties"
@@ -365,7 +384,7 @@ export const LandingPage: React.FC = () => {
             userGoalTitle="Review Scientific Quality Gate"
             description="Inspect cross-validation error metrics, satellite sensor scene passes, validation thresholds, assumptions, and explicit limitations."
             icon={<ShieldCheck className="w-5 h-5" />}
-            tags={['RMSE <= 1.25°C', 'Landsat-8/9', 'TruthChips']}
+            tags={['v2 Satellite Gate', 'Landsat-8/9', 'TruthChips']}
           />
         </div>
       </section>
@@ -387,7 +406,7 @@ export const LandingPage: React.FC = () => {
               </div>
               <p className="text-xs text-slate-700 leading-relaxed">
                 Radiometric surface brightness recorded by Landsat-8/9 TIRS and Sentinel-2 MSI, along
-                with municipal ward boundaries and official electoral population rolls.
+                with mapped OpenStreetMap physical networks (downscaled population proxies remain tagged Assumed).
               </p>
             </div>
 

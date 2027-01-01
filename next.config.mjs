@@ -16,8 +16,9 @@ const nextConfig = {
     return config;
   },
   async rewrites() {
-    if (process.env.BACKEND_URL) {
-      const backendUrl = process.env.BACKEND_URL.replace(/\/$/, "");
+    const rawBackendUrl = process.env.BACKEND_URL?.trim();
+    if (rawBackendUrl && rawBackendUrl.toLowerCase() !== "none") {
+      const backendUrl = rawBackendUrl.replace(/\/$/, "");
       return {
         beforeFiles: [
           {

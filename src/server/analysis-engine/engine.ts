@@ -13,6 +13,7 @@ import {
 import { OverpassProvider, osmElementToGeoJson } from "../providers/overpass";
 import { OpenMeteoProvider } from "../providers/open-meteo";
 import { NasaPowerProvider } from "../providers/nasa-power";
+import { getSnapshotOverpass, getSnapshotElevation } from "../providers/snapshot-loader";
 import { validateFootprint, ValidationResult, ConflictingFeature } from "./validation";
 import {
   MetricScore,
@@ -179,6 +180,7 @@ export async function runAnalysisEngine(params: {
   bearingDeg?: number;
   customParams?: Record<string, any>;
   label?: string;
+  preferOfflineSnapshot?: boolean;
 }): Promise<AnalysisReportResult> {
   // =========================================================================
   // STEP 1: VALIDATE SUBMITTED ANALYSIS REQUEST & INFRASTRUCTURE TYPE
@@ -198,6 +200,7 @@ export async function runAnalysisEngine(params: {
     bearingDeg = 0,
     customParams = {},
     label,
+    preferOfflineSnapshot = false,
   } = params;
 
   if (!placementId || typeof placementId !== "string" || placementId.trim() === "") {
@@ -401,11 +404,25 @@ export async function runAnalysisEngine(params: {
   } | null = null;
   let solarErrorMsg = "NASA POWER query failed";
 
-  // Fetch core providers concurrently
+  // Fetch core providers concurrently (or read offline snapshot immediately when explicitly requested)
   const [overpassSettled, elevationSettled, climateSettled, solarSettled] =
     await Promise.allSettled([
-      overpassProvider.getFeaturesAround(lat, lng, config.searchRadiusR2M),
-      openMeteoProvider.getElevationAndSlope(lat, lng),
+      preferOfflineSnapshot
+        ? (() => {
+            const snap = getSnapshotOverpass(lat, lng, config.searchRadiusR2M);
+            return snap
+              ? Promise.resolve(snap)
+              : overpassProvider.getFeaturesAround(lat, lng, config.searchRadiusR2M);
+          })()
+        : overpassProvider.getFeaturesAround(lat, lng, config.searchRadiusR2M),
+      preferOfflineSnapshot
+        ? (() => {
+            const snapElev = getSnapshotElevation(lat, lng);
+            return snapElev
+              ? Promise.resolve(snapElev)
+              : openMeteoProvider.getElevationAndSlope(lat, lng);
+          })()
+        : openMeteoProvider.getElevationAndSlope(lat, lng),
       type === "Drainage"
         ? openMeteoProvider.getClimateIndicators(lat, lng)
         : Promise.resolve(null),
