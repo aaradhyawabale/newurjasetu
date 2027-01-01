@@ -455,25 +455,28 @@ export function analyzeBridgeConnectivity(params: {
     }
   }
 
-  // Fallback candidate crossing if pure geometry pairs didn't meet strict filter
-  if (!candidateCrossing && (abutmentA.targetRoad || abutmentB.targetRoad)) {
-    const roadA = abutmentA.targetRoad?.name || "Ram Nagar Road";
-    const roadB = abutmentB.targetRoad?.name || "Eastern Bank Collector";
-    // Synthesize an optimal crossing 320m upstream aligning with the target road corridors
-    const offsetDir = safeBearing > 180 ? 45 : 225;
-    const optPt = turf.destination(center, 0.32, offsetDir, { units: "kilometers" });
-    const [cLng, cLat] = optPt.geometry.coordinates;
+  // Only propose a fallback crossing when BOTH abutments have real mapped OSM target roads (never synthesize placeholder road names)
+  if (!candidateCrossing && abutmentA.targetRoad && abutmentB.targetRoad) {
+    const roadA = abutmentA.targetRoad.name;
+    const roadB = abutmentB.targetRoad.name;
+    const pA = abutmentA.targetRoad.nearestCoord;
+    const pB = abutmentB.targetRoad.nearestCoord;
+    const midLng = (pA[0] + pB[0]) / 2;
+    const midLat = (pA[1] + pB[1]) / 2;
+    const spanDistM = Math.max(40, Math.round(computeDistanceMeters(pA, pB)));
+    const distFromCurrentM = Math.round(computeDistanceMeters([lng, lat], [midLng, midLat]));
+    const crossingBearing = Math.round(turf.bearing(turf.point(pA), turf.point(pB)));
 
     candidateCrossing = {
-      centerLat: cLat,
-      centerLng: cLng,
-      bearingDeg: (safeBearing + 15) % 360,
-      spanM: Math.max(75, Math.round(lengthM * 0.95)),
-      distanceFromCurrentM: 320,
-      direction: "upstream",
+      centerLat: midLat,
+      centerLng: midLng,
+      bearingDeg: ((crossingBearing % 360) + 360) % 360,
+      spanM: spanDistM,
+      distanceFromCurrentM: distFromCurrentM,
+      direction: midLat > lat ? "upstream" : "downstream",
       bank1RoadName: roadA,
       bank2RoadName: roadB,
-      description: `Natural road-to-road crossing ~320m upstream aligning directly with ${roadA} and ${roadB}.`,
+      description: `Observed opposing-bank road corridor between ${roadA} and ${roadB} (~${spanDistM}m bank-to-bank separation; requires hydrographic & alignment verification).`,
     };
   }
 

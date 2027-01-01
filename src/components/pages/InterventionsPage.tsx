@@ -36,7 +36,7 @@ export const InterventionsPage: React.FC = () => {
 
   const [kindFilter, setKindFilter] = useState<'all' | 'hospital' | 'garden' | 'corridor'>('all');
   const [sites, setSites] = useState<Site[]>([]);
-  const [selectedSiteId, setSelectedSiteId] = useState<string>('SITE-01');
+  const [selectedSiteId, setSelectedSiteId] = useState<string>('');
   const [interventions, setInterventions] = useState<InterventionOption[]>([]);
   const [modelCard, setModelCard] = useState<ModelCard | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -64,20 +64,23 @@ export const InterventionsPage: React.FC = () => {
   }, [initialSiteId]);
 
   useEffect(() => {
-    if (!selectedSiteId) return;
+    if (!selectedSiteId || sites.length === 0) return;
+    let cancelled = false;
     async function loadOptions() {
       setLoadingInterventions(true);
       try {
-        const opts = await compareInterventions(selectedSiteId);
-        setInterventions(opts);
+        const targetSite = sites.find((s) => s.id === selectedSiteId);
+        const opts = await compareInterventions(selectedSiteId, targetSite);
+        if (!cancelled) setInterventions(opts);
       } catch (err: any) {
-        setError(err?.message || 'Failed to load intervention comparisons');
+        if (!cancelled) setError(err?.message || 'Failed to load intervention comparisons');
       } finally {
-        setLoadingInterventions(false);
+        if (!cancelled) setLoadingInterventions(false);
       }
     }
     loadOptions();
-  }, [selectedSiteId]);
+    return () => { cancelled = true; };
+  }, [selectedSiteId, sites]);
 
   const { addItem, plan } = usePlan();
   const addedInterventionIds = plan.sections.interventions.map((item) => item.id);
@@ -164,7 +167,7 @@ export const InterventionsPage: React.FC = () => {
           >
             {filteredSites.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name} ({s.ward} · {s.lst_mean}°C)
+                {s.name} ({s.ward} · {s.lst_mean !== null ? `${s.lst_mean}°C` : 'LST N/A'})
               </option>
             ))}
           </select>
@@ -183,7 +186,7 @@ export const InterventionsPage: React.FC = () => {
             <span className="text-slate-500 block">Baseline Surface Temp</span>
             <div className="flex items-baseline gap-1.5">
               <span className="text-xl font-bold font-mono text-[#D64530] tabular-nums">
-                {selectedSite.lst_mean} °C
+                {selectedSite.lst_mean !== null ? `${selectedSite.lst_mean} °C` : 'Not available'}
               </span>
               <TruthChip type="Measured" compact />
             </div>
@@ -192,14 +195,14 @@ export const InterventionsPage: React.FC = () => {
           <div>
             <span className="text-slate-500 block">Compound Area</span>
             <span className="text-xl font-bold font-mono text-slate-800 tabular-nums">
-              {selectedSite.area_ha} ha
+              {selectedSite.area_ha !== null ? `${selectedSite.area_ha} ha` : 'Not available'}
             </span>
             <span className="text-[10px] text-slate-400 block">Available footprint</span>
           </div>
           <div>
             <span className="text-slate-500 block">Existing Shade Coverage</span>
             <span className="text-xl font-bold font-mono text-emerald-800 tabular-nums">
-              {selectedSite.current_shade_pct}%
+              {selectedSite.current_shade_pct !== null ? `${selectedSite.current_shade_pct}%` : 'Not available'}
             </span>
             <span className="text-[10px] text-slate-400 block">Measured tree &amp; built shade</span>
           </div>
@@ -259,7 +262,7 @@ export const InterventionsPage: React.FC = () => {
                     {opt.name}
                   </h3>
 
-                  {/* Cooling estimate: ONLY greening has empirical AI cooling estimate */}
+                  {/* Cooling estimate: ONLY greening has modelled cooling when gate passes */}
                   {isGreening ? (
                     <div data-tour="interventions-cooling-chips" className="p-3 bg-sky-50/60 rounded-xl border border-sky-200 my-4 space-y-1">
                       <div className="flex items-center justify-between">
@@ -268,14 +271,22 @@ export const InterventionsPage: React.FC = () => {
                         </span>
                         <TruthChip type="Modelled" compact />
                       </div>
-                      <div className="flex items-baseline gap-1.5">
-                        <span className="text-2xl font-bold font-mono text-sky-900 tabular-nums">
-                          -{opt.cooling_mean} °C
-                        </span>
-                      </div>
-                      <span className="text-[11px] font-mono text-slate-600 block">
-                        Range: -{opt.cooling_p10} °C to -{opt.cooling_p90} °C (model variance only)
-                      </span>
+                      {opt.cooling_mean !== null ? (
+                        <>
+                          <div className="flex items-baseline gap-1.5">
+                            <span className="text-2xl font-bold font-mono text-sky-900 tabular-nums">
+                              -{opt.cooling_mean} °C
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono text-slate-600 block">
+                            Range: {opt.cooling_p10 !== null && opt.cooling_p90 !== null ? `-${opt.cooling_p10} °C to -${opt.cooling_p90} °C` : 'Not available'} (model variance only)
+                          </span>
+                        </>
+                      ) : (
+                        <div className="text-sm font-semibold text-slate-700">
+                          Not available (site cell or validated model estimate unavailable)
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 my-4 space-y-1">
@@ -310,9 +321,11 @@ export const InterventionsPage: React.FC = () => {
                     </div>
                     <div className="flex items-baseline gap-1">
                       <span className="text-xl font-bold font-mono text-amber-950 tabular-nums">
-                        ₹ {opt.cost_inr_lakh} Lakh
+                        {opt.cost_inr_lakh !== null ? `₹ ${opt.cost_inr_lakh} Lakh` : 'Not available'}
                       </span>
-                      <span className="text-[11px] text-slate-500">(indicative benchmark)</span>
+                      <span className="text-[11px] text-slate-500">
+                        {opt.cost_inr_lakh !== null ? '(indicative benchmark)' : '(requires site engineering BoQ)'}
+                      </span>
                     </div>
                   </div>
 
@@ -340,7 +353,7 @@ export const InterventionsPage: React.FC = () => {
                       addItem({
                         id: interventionPlanId,
                         title: `${selectedSite.name}: ${opt.name}`,
-                        subtitle: `${isGreening ? `-${opt.cooling_mean}°C cooling` : 'Microclimate adaptation'} · ₹${opt.cost_inr_lakh}L`,
+                        subtitle: `${isGreening && opt.cooling_mean !== null ? `-${opt.cooling_mean}°C cooling` : 'Microclimate adaptation'} · ${opt.cost_inr_lakh !== null ? `₹${opt.cost_inr_lakh}L` : 'Cost N/A'}`,
                         section: 'interventions',
                         metadata: {
                           siteId: selectedSite.id,

@@ -449,8 +449,8 @@ export function getSnapshotOverpass(
     sourceName,
     retrievedAt,
     datasetTimestamp: retrievedAt,
-    cacheStatus: "fresh_hit",
-    isStale: false,
+    cacheStatus: "stale_fallback",
+    isStale: true,
   });
 
   return {
@@ -461,12 +461,13 @@ export function getSnapshotOverpass(
     retrievedAt,
     datasetTimestamp: retrievedAt,
     license: "ODbL 1.0 — © OpenStreetMap contributors",
-    cacheStatus: "fresh_hit",
-    isStale: false,
+    cacheStatus: "stale_fallback",
+    isStale: true,
     quality: {
       completeness: "verified",
-      isStale: false,
-      cacheStatus: "fresh_hit",
+      isStale: true,
+      cacheStatus: "stale_fallback",
+      notes: "Curated offline regional snapshot (used when live Overpass API is unavailable).",
     },
   };
 }
@@ -512,14 +513,15 @@ export function getSnapshotElevation(lat: number, lng: number): ElevationResult 
     samplePointsCount: 9,
     retrievedAt,
     datasetTimestamp: retrievedAt,
-    source: `${snapshot.metadata.studyAreaName} Verified DEM (Copernicus 30m/90m)`,
+    source: `${snapshot.metadata.studyAreaName} Offline Snapshot DEM (Copernicus 30m/90m)`,
     license: "CC BY 4.0 — Copernicus DEM",
-    cacheStatus: "fresh_hit",
-    isStale: false,
+    cacheStatus: "stale_fallback",
+    isStale: true,
     quality: {
       completeness: "verified",
-      isStale: false,
-      cacheStatus: "fresh_hit",
+      isStale: true,
+      cacheStatus: "stale_fallback",
+      notes: "Curated offline regional DEM snapshot (used when live Open-Meteo DEM is unavailable).",
     },
   };
 }
@@ -577,14 +579,15 @@ export function getSnapshotSolar(lat: number, lng: number): SolarResult | null {
     },
     retrievedAt,
     datasetTimestamp: retrievedAt,
-    source: `NASA POWER CERES Solar Climatology (${snapshot.metadata.studyAreaName})`,
+    source: `NASA POWER CERES Offline Snapshot (${snapshot.metadata.studyAreaName})`,
     license: "Public Domain (NASA POWER / LaRC)",
-    cacheStatus: "fresh_hit",
-    isStale: false,
+    cacheStatus: "stale_fallback",
+    isStale: true,
     quality: {
       completeness: "verified",
-      isStale: false,
-      cacheStatus: "fresh_hit",
+      isStale: true,
+      cacheStatus: "stale_fallback",
+      notes: "Curated offline regional solar snapshot (used when live NASA POWER is unavailable).",
     },
   };
 }

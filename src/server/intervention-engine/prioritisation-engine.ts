@@ -33,30 +33,34 @@ export interface MultiDimensionalEvaluation {
 }
 
 export function evaluateCandidate(candidate: InterventionCandidate): MultiDimensionalEvaluation {
+  const lstBaseline = candidate.thermalContext.baselineStudyAreaMeanLSTCelsius;
+  const lstBaselineLabel = typeof lstBaseline === 'number' ? ` (${lstBaseline.toFixed(1)}°C)` : '';
   const lstDelta = candidate.thermalContext.lstDeltaToBaselineCelsius;
   let thermalClassification: 'HIGH_THERMAL_STRESS' | 'MODERATE_THERMAL_STRESS' | 'NOMINAL_BASELINE' = 'NOMINAL_BASELINE';
   let thermalContextStr = 'Within nominal study area range (+/-1.0°C).';
 
   if (lstDelta !== null && lstDelta >= 1.5) {
     thermalClassification = 'HIGH_THERMAL_STRESS';
-    thermalContextStr = `Surface temperature is +${lstDelta}°C above candidate boundary mean (46.3°C). Radiative skin emission is elevated.`;
+    thermalContextStr = `Surface temperature is +${lstDelta}°C above candidate boundary mean${lstBaselineLabel}. Radiative skin emission is elevated.`;
   } else if (lstDelta !== null && lstDelta > 0) {
     thermalClassification = 'MODERATE_THERMAL_STRESS';
-    thermalContextStr = `Surface temperature is +${lstDelta}°C above candidate boundary mean (46.3°C).`;
+    thermalContextStr = `Surface temperature is +${lstDelta}°C above candidate boundary mean${lstBaselineLabel}.`;
   } else if (lstDelta !== null) {
-    thermalContextStr = `Surface temperature is ${lstDelta}°C relative to candidate boundary mean (46.3°C).`;
+    thermalContextStr = `Surface temperature is ${lstDelta}°C relative to candidate boundary mean${lstBaselineLabel}.`;
   }
 
+  const ndviBaseline = candidate.vegetationContext.baselineTerrestrialMeanNdvi;
+  const ndviBaselineLabel = typeof ndviBaseline === 'number' ? ` (${ndviBaseline.toFixed(3)})` : '';
   const ndviDelta = candidate.vegetationContext.ndviDeltaToBaseline;
   let vegDeficit: 'PRONOUNCED_DEFICIT' | 'MODERATE_COVER' | 'DENSE_CANOPY' = 'MODERATE_COVER';
   let vegContextStr = 'Moderate vegetative reflectance.';
 
   if (ndviDelta !== null && ndviDelta <= -0.15) {
     vegDeficit = 'PRONOUNCED_DEFICIT';
-    vegContextStr = `NDVI is ${ndviDelta} below terrestrial mean (0.514), confirming heavily paved or unshaded surface.`;
+    vegContextStr = `NDVI is ${ndviDelta} below terrestrial mean${ndviBaselineLabel}, confirming heavily paved or unshaded surface.`;
   } else if (ndviDelta !== null && ndviDelta > 0.05) {
     vegDeficit = 'DENSE_CANOPY';
-    vegContextStr = `NDVI is +${ndviDelta} above terrestrial mean, indicating established green canopy or lawn.`;
+    vegContextStr = `NDVI is +${ndviDelta} above terrestrial mean${ndviBaselineLabel}, indicating established green canopy or lawn.`;
   }
 
   let roadTier: 'IMMEDIATE_FRONTAGE' | 'LOCAL_ACCESS' | 'DISTANT' = 'IMMEDIATE_FRONTAGE';

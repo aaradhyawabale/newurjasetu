@@ -46,7 +46,7 @@ export function compareCandidates(candidateIds: string[]): CandidateComparison {
       values: Object.fromEntries(candidates.map(c => [c.id, c.thermalContext.surfaceTemperatureCelsius !== null ? `${c.thermalContext.surfaceTemperatureCelsius}°C` : 'No Data']))
     },
     {
-      attribute: 'LST Delta vs Study Area (46.3°C)',
+      attribute: `LST Delta vs Study Area (${candidates[0]?.thermalContext?.baselineStudyAreaMeanLSTCelsius !== undefined && candidates[0]?.thermalContext?.baselineStudyAreaMeanLSTCelsius !== null ? `${candidates[0].thermalContext.baselineStudyAreaMeanLSTCelsius.toFixed(1)}°C` : 'Baseline'})`,
       category: 'Thermal Evidence',
       values: Object.fromEntries(candidates.map(c => {
         const d = c.thermalContext.lstDeltaToBaselineCelsius;

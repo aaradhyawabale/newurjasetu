@@ -218,21 +218,15 @@ export function queryHeatPoint(lng: number, lat: number): HeatPointQueryResult {
     if (cachedDnArray && pixelIndex < cachedDnArray.length) {
       sampledRawDn = cachedDnArray[pixelIndex];
     }
-  } else if (isInside) {
-    // Fallback to mean diagnostics if raw binaries are absent
-    sampledLst = Math.round(diag.landsat9.calibratedLSTCelsius.mean * 10) / 10;
-    sampledNdvi = Math.round(diag.sentinel2b.ndvi30mDistribution.mean * 1000) / 1000;
-    sampledQaKelvin = diag.landsat9.surfaceTemperatureQA.meanUncertaintyK;
-    sampledScl = 5;
-    sampledRawDn = 43800;
   }
+  // Never synthesize fake raster values (e.g. rawDN=43800 / SCL=5) when binary rasters are missing
 
   const isCloudOrShadow = sampledScl === 3 || sampledScl === 8 || sampledScl === 9;
   const isWater = sampledScl === 6;
   const isVegetation = sampledScl === 4;
 
   let classification: 'NOMINAL_VALID' | 'DIAGNOSTIC_ANOMALY' | 'FILL_NODATA' | 'CLOUD_MASKED' = 'FILL_NODATA';
-  if (!isInside) {
+  if (!isInside || !hasBinaryRasters) {
     classification = 'FILL_NODATA';
   } else if (isCloudOrShadow) {
     classification = 'CLOUD_MASKED';
@@ -240,7 +234,9 @@ export function queryHeatPoint(lng: number, lat: number): HeatPointQueryResult {
     classification = 'NOMINAL_VALID';
   }
 
-  const sclName = SCL_CLASS_NAMES[sampledScl] || `Class ${sampledScl}`;
+  const sclName = !hasBinaryRasters && isInside
+    ? 'Raster Binary Unavailable'
+    : (SCL_CLASS_NAMES[sampledScl] || `Class ${sampledScl}`);
 
   return {
     coordinates: { lng, lat, utmX: Math.round(utmX * 100) / 100, utmY: Math.round(utmY * 100) / 100 },

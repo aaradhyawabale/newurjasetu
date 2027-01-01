@@ -77,12 +77,14 @@ export const GreenCoverPage: React.FC = () => {
   };
 
   const basketSites = sites.filter((s) => basket.includes(s.id));
-  const totalBasketArea = Math.round(basketSites.reduce((acc, s) => acc + s.area_ha, 0) * 10) / 10;
-  const totalBasketPeople = basketSites.reduce((acc, s) => acc + s.population, 0);
+  const totalBasketArea = Math.round(basketSites.reduce((acc, s) => acc + (s.area_ha ?? 0), 0) * 10) / 10;
+  const totalBasketPeople = basketSites.reduce((acc, s) => acc + (s.population ?? 0), 0);
 
-  // Ranked candidates: highest population x surface temperature
+  // Ranked candidates: highest population x surface temperature (or LST alone when population missing)
   const rankedSites = [...sites].sort(
-    (a, b) => b.population * (b.lst_mean - 32) - a.population * (a.lst_mean - 32)
+    (a, b) =>
+      (b.population ?? 1) * ((b.lst_mean ?? 32) - 32) -
+      (a.population ?? 1) * ((a.lst_mean ?? 32) - 32)
   );
 
   return (
@@ -243,7 +245,7 @@ export const GreenCoverPage: React.FC = () => {
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-500">
-                        {site.ward} Ward · {site.area_ha} ha footprint
+                        {site.ward} Ward · {site.area_ha !== null ? `${site.area_ha} ha footprint` : 'Area N/A'}
                       </span>
                     </div>
 
@@ -273,19 +275,19 @@ export const GreenCoverPage: React.FC = () => {
                     <div>
                       <span className="text-slate-400 block">Surface Temp</span>
                       <span className="font-bold font-mono text-[#D64530]">
-                        {site.lst_mean} °C
+                        {site.lst_mean !== null ? `${site.lst_mean} °C` : 'Not available'}
                       </span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Exposed Pop.</span>
                       <span className="font-bold font-mono text-slate-800">
-                        {site.population.toLocaleString()}
+                        {site.population !== null ? site.population.toLocaleString('en-IN') : 'Not available'}
                       </span>
                     </div>
                     <div>
                       <span className="text-slate-400 block">Vegetation Gap</span>
                       <span className="font-bold font-mono text-emerald-800">
-                        {100 - site.current_shade_pct}% deficit
+                        {site.current_shade_pct !== null ? `${100 - site.current_shade_pct}% deficit` : 'Not available'}
                       </span>
                     </div>
                   </div>

@@ -277,24 +277,27 @@ export async function generateZoneDossierPdf(input: ZoneDossierInput): Promise<U
   const freqVal = zone.selection_frequency !== undefined ? `${(zone.selection_frequency * 100).toFixed(0)}%` : "Not available";
   const convRuns = zone.selection_frequency !== undefined ? `${Math.round(zone.selection_frequency * 30)} / 30 runs` : "Not available";
 
+  const rmseRaw = modelCard?.metrics?.rmse_celsius ?? modelCard?.metrics?.rmse ?? null;
+  const cvRmseDisplay = typeof rmseRaw === "number" && Number.isFinite(rmseRaw) ? `±${rmseRaw.toFixed(2)} °C` : "Not available";
+
   const modelledItems = [
     {
       metric: "Conservative Cooling (P10)",
       tag: "[Modelled]",
       value: coolingP10,
-      note: "10th percentile outcome (model variance only; Spatial-CV RMSE: 0.91°C)",
+      note: `10th percentile outcome (model variance only; Spatial-CV RMSE: ${cvRmseDisplay})`,
     },
     {
       metric: "Expected Mean Cooling",
       tag: "[Modelled]",
       value: coolingMean,
-      note: "Expected portfolio thermal relief (model variance only; Spatial-CV RMSE: 0.91°C)",
+      note: `Expected portfolio thermal relief (model variance only; Spatial-CV RMSE: ${cvRmseDisplay})`,
     },
     {
       metric: "Optimistic Cooling (P90)",
       tag: "[Modelled]",
       value: coolingP90,
-      note: "90th percentile upper boundary (model variance only; Spatial-CV RMSE: 0.91°C)",
+      note: `90th percentile upper boundary (model variance only; Spatial-CV RMSE: ${cvRmseDisplay})`,
     },
     {
       metric: "Benefited Population",
@@ -439,20 +442,28 @@ export async function generateZoneDossierPdf(input: ZoneDossierInput): Promise<U
 
   y -= 14;
 
-    const rmseVal = modelCard?.metrics?.rmse_celsius ?? modelCard?.metrics?.rmse ?? 0.91;
-    const r2Val = modelCard?.metrics?.r2_score ?? modelCard?.metrics?.r2 ?? 0.70;
-    const heldOutDate = modelCard?.dates?.held_out_scene_date ? new Date(modelCard.dates.held_out_scene_date).toISOString().split('T')[0] : (modelCard?.held_out_scene?.date || "2024-04-24");
-    const heldOutRmse = modelCard?.metrics?.held_out_scene_rmse_celsius ?? 0.96;
-    const gateStatus = (modelCard as any)?.gate?.status || (modelCard?.direction_check?.passed ? "PASSED_WITH_EXCLUSIONS" : "FAILED");
+    const r2Val = modelCard?.metrics?.r2_score ?? modelCard?.metrics?.r2 ?? null;
+    const heldOutDate = modelCard?.dates?.held_out_scene_date
+      ? new Date(modelCard.dates.held_out_scene_date).toISOString().split('T')[0]
+      : (modelCard?.held_out_scene?.date || "Not available");
+    const heldOutRmse = modelCard?.metrics?.held_out_scene_rmse_celsius ?? null;
+    const gateObj = (modelCard as any)?.gate;
+    const dirCheck = modelCard?.direction_check;
+    const gateStatus = gateObj?.status || (dirCheck?.passed ? "PASSED_WITH_EXCLUSIONS" : "FAILED");
+    const dirPct = gateObj?.value ?? dirCheck?.unconstrained_negative_response_pct ?? null;
+    const excludedShare = gateObj?.excluded_share ?? null;
+    const cvFolds = modelCard?.metrics?.spatial_cv_folds ?? "N/A";
+    const cvBlocks = modelCard?.metrics?.spatial_blocks_count ?? "N/A";
+    const blockKm = (modelCard?.metrics as any)?.spatial_block_size_km ?? 2.0;
 
     const modelSpecs = [
-      { label: "Model Architecture", value: `${modelCard?.model_name || "Spatial LightGBM"} (${modelCard?.metrics?.ensemble_members || modelCard?.ensemble_members || 30}-member bootstrap ensemble)` },
-      { label: "Training Methodology", value: "5-fold spatial-block cross-validation (~2.0km block spacing, 136 blocks)" },
+      { label: "Model Architecture", value: `${modelCard?.model_name || "Spatial Thermal Model"} (${modelCard?.metrics?.ensemble_members || modelCard?.ensemble_members || 0}-member ensemble)` },
+      { label: "Training Methodology", value: `${cvFolds}-fold spatial-block cross-validation (~${blockKm}km blocks, ${cvBlocks} blocks)` },
       { label: "Spatial Resolution", value: "100m model training resolution, aggregated to 250m decision grid" },
-      { label: "Validation Metrics", value: `CV RMSE: ±${Number(rmseVal).toFixed(2)} °C   |   CV R2: ${Number(r2Val).toFixed(2)}` },
-      { label: "Held-Out Scene Test", value: `Scene Date: ${heldOutDate} (Held-Out RMSE: ±${Number(heldOutRmse).toFixed(2)} °C)` },
-      { label: "NDVI-LST Direction Check", value: `Status: ${gateStatus} (95.9% unconstrained cooling rate; 4.1% saturated vegetation excluded)` },
-      { label: "Primary Predictors", value: "Sentinel-2 NDVI, NDBI, NDWI, OSM built fraction, Copernicus DEM elevation, dist to water" },
+      { label: "Validation Metrics", value: `CV RMSE: ${cvRmseDisplay}   |   CV R2: ${typeof r2Val === "number" ? r2Val.toFixed(2) : "Not available"}` },
+      { label: "Held-Out Scene Test", value: `Scene Date: ${heldOutDate} (Held-Out RMSE: ${typeof heldOutRmse === "number" ? `±${heldOutRmse.toFixed(2)} °C` : "Not available"})` },
+      { label: "NDVI-LST Direction Check", value: `Status: ${gateStatus} (${typeof dirPct === "number" ? `${dirPct.toFixed(1)}%` : "N/A"} unconstrained cooling rate${typeof excludedShare === "number" ? `; ${excludedShare.toFixed(1)}% excluded` : ""})` },
+      { label: "Primary Predictors", value: Array.isArray(modelCard?.features) ? modelCard.features.join(", ") : "Sentinel-2 NDVI, NDBI, NDWI, OSM built_frac, DEM, dist_to_water" },
     ];
 
   for (const spec of modelSpecs) {

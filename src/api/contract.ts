@@ -87,17 +87,17 @@ export interface ModelScene {
 }
 
 export interface ModelCard {
-  cv_rmse_c: number; // Cross-validation RMSE in °C
-  cv_r2: number; // R² score
-  held_out_rmse_c: number; // Held-out test RMSE in °C
+  cv_rmse_c: number | null; // Cross-validation RMSE in °C
+  cv_r2: number | null; // R² score
+  held_out_rmse_c: number | null; // Held-out test RMSE in °C
   ensemble_members: number; // Number of models in ensemble
   gate: {
     passed: boolean;
     text: string;
     status: 'PASSED' | 'PASSED_WITH_EXCLUSIONS' | 'FAILED';
     criterion: string;
-    threshold: number;
-    value: number;
+    threshold: number | null;
+    value: number | null;
     domain_description?: string;
     excluded_share?: number;
     suppressed_share?: number;
@@ -138,11 +138,11 @@ export interface Site {
   ward: string;
   lat: number;
   lng: number;
-  area_ha: number;
-  lst_mean: number;
-  population: number;
+  area_ha: number | null;
+  lst_mean: number | null;
+  population: number | null;
   notes: string;
-  current_shade_pct: number;
+  current_shade_pct: number | null;
   heat_burden_rank: number;
 }
 
@@ -150,11 +150,11 @@ export interface InterventionOption {
   id: string;
   name: string;
   type: 'greening' | 'cool_roof' | 'shade';
-  cost_inr_lakh: number;
-  cost_status: 'Assumed';
-  cooling_mean: number;
-  cooling_p10: number;
-  cooling_p90: number;
+  cost_inr_lakh: number | null;
+  cost_status: 'Assumed' | 'Unavailable';
+  cooling_mean: number | null;
+  cooling_p10: number | null;
+  cooling_p90: number | null;
   feasibility_note: string;
   is_recommended: boolean;
   recommendation_reason: string;

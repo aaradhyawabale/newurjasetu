@@ -14,23 +14,25 @@ export function generatePlanningDossier(candidateId: string): PlanningDossier {
   const dateStr = now.toISOString().split('T')[0];
 
   const lstVal = candidate.thermalContext.surfaceTemperatureCelsius;
+  const lstBaseline = candidate.thermalContext.baselineStudyAreaMeanLSTCelsius;
   const lstDelta = candidate.thermalContext.lstDeltaToBaselineCelsius;
   const ndviVal = candidate.vegetationContext.ndvi30m;
+  const ndviBaseline = candidate.vegetationContext.baselineTerrestrialMeanNdvi;
   const ndviDelta = candidate.vegetationContext.ndviDeltaToBaseline;
 
   const executiveSummary = `Municipal Planning Dossier prepared for ${candidate.name} located in ${candidate.wardOrPrabhag}. ` +
     `Evaluated under the '${categoryMeta.name}' category. ` +
     `Source Feature Provenance: [${candidate.provenanceType}] Feature ID: ${candidate.sourceFeatureId || 'N/A'} (Source Dataset: ${candidate.sourceDatasetName || 'Municipal Cadastre'}). ` +
     `The candidate exhibits an observed Landsat 9 Land Surface Temperature ` +
-    `of ${lstVal !== null ? `${lstVal}°C` : 'N/A'} (${lstDelta !== null ? `${lstDelta > 0 ? '+' : ''}${lstDelta}°C` : 'N/A'} relative to the Pune study area baseline of 46.3°C) ` +
+    `of ${lstVal !== null ? `${lstVal}°C` : 'N/A'} (${lstDelta !== null ? `${lstDelta > 0 ? '+' : ''}${lstDelta}°C` : 'N/A'} relative to the Pune study area baseline of ${typeof lstBaseline === 'number' ? `${lstBaseline}°C` : 'N/A'}) ` +
     `and a Sentinel-2 30m aggregated NDVI of ${ndviVal !== null ? ndviVal : 'N/A'} (SCL: ${candidate.vegetationContext.sclClassName}). ` +
     `Overall evidence completeness is rated as ${candidate.evidenceCompleteness}. ` +
     `Implementation readiness is classified as '${candidate.status}'. ${candidate.statusRationale}`;
 
   const spatialEvidenceSummary = {
-    landsat9ThermalSummary: `Observed LST is ${lstVal !== null ? `${lstVal}°C` : 'No Data'} with radiometric uncertainty estimate ±${candidate.thermalContext.landsatStQaUncertaintyK !== null && candidate.thermalContext.landsatStQaUncertaintyK !== undefined ? candidate.thermalContext.landsatStQaUncertaintyK.toFixed(2) : '2.16 (study area mean)'} K. ` +
+    landsat9ThermalSummary: `Observed LST is ${lstVal !== null ? `${lstVal}°C` : 'No Data'} with radiometric uncertainty estimate ${candidate.thermalContext.landsatStQaUncertaintyK !== null && candidate.thermalContext.landsatStQaUncertaintyK !== undefined ? `±${candidate.thermalContext.landsatStQaUncertaintyK.toFixed(2)} K` : 'Not available'}. ` +
       `Native ST_B10 thermal pixel is 100m, resampled onto the 30m Pune project grid. ${candidate.thermalContext.nativeResolutionNotice}`,
-    sentinel2VegetationSummary: `Aggregated 30m NDVI is ${ndviVal !== null ? ndviVal : 'No Data'} (${ndviDelta !== null ? `${ndviDelta > 0 ? '+' : ''}${ndviDelta}` : 'N/A'} relative to terrestrial baseline 0.514). ` +
+    sentinel2VegetationSummary: `Aggregated 30m NDVI is ${ndviVal !== null ? ndviVal : 'No Data'} (${ndviDelta !== null ? `${ndviDelta > 0 ? '+' : ''}${ndviDelta}` : 'N/A'} relative to terrestrial baseline ${typeof ndviBaseline === 'number' ? ndviBaseline : 'N/A'}). ` +
       `SCL classification code is ${candidate.vegetationContext.sclClassId} (${candidate.vegetationContext.sclClassName}).`,
     infrastructureProximitySummary: `Located ${candidate.infrastructureContext.nearestRoadDistanceM}m from ${candidate.infrastructureContext.nearestRoadName}. ` +
       (candidate.infrastructureContext.nearestSubstationName 

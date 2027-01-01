@@ -40,8 +40,15 @@ export function isDemoMode(): boolean {
   return FORCE_MOCK || hasMockFallbackOccurred;
 }
 
-// In-memory cache for cells to prevent repeated multi-megabyte parsing
+// In-memory caches to prevent repeated parsing
 let cachedCells: Cell[] | null = null;
+let cachedModelCardPromise: Promise<ModelCard> | null = null;
+
+export function clearClientCaches(): void {
+  cachedCells = null;
+  cachedModelCardPromise = null;
+  hasMockFallbackOccurred = false;
+}
 
 export async function getCells(): Promise<Cell[]> {
   if (FORCE_MOCK) {
@@ -130,9 +137,9 @@ export async function getCells(): Promise<Cell[]> {
     cachedCells = cells;
     return cells;
   } catch (err) {
-    console.warn('Real cells.json fetch failed, falling back to mock dataset:', err);
-    hasMockFallbackOccurred = true;
-    return [...MOCK_CELLS];
+    throw new Error(
+      `Unable to load grid telemetry (/data/priority/cells.json): ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 }
 
@@ -142,86 +149,95 @@ export async function getModelCard(): Promise<ModelCard> {
     return { ...MOCK_MODEL_CARD };
   }
 
-  try {
-    const res = await fetch('/api/model-card');
-    if (!res.ok) throw new Error(`API error: ${res.statusText}`);
-    const json = await res.json();
-    const data = json.model_card || json;
-
-    const rmse = data.metrics?.rmse_celsius ?? data.metrics?.rmse ?? 0.91;
-    const r2 = data.metrics?.r2_score ?? data.metrics?.r2 ?? 0.70;
-    const heldOutRmse = data.metrics?.held_out_scene_rmse_celsius ?? 0.96;
-    const ensembleCount = data.metrics?.ensemble_members ?? 30;
-
-    const gateData = data.gate || {};
-    const dirCheck = data.direction_check || {};
-    const gateStatus: 'PASSED' | 'PASSED_WITH_EXCLUSIONS' | 'FAILED' = 
-      gateData.status || (dirCheck.passed === false ? 'FAILED' : ((dirCheck.unconstrained_negative_response_pct ?? 95.9) >= 95.0 ? 'PASSED_WITH_EXCLUSIONS' : 'PASSED'));
-    const isPassed = gateStatus === 'PASSED' || gateStatus === 'PASSED_WITH_EXCLUSIONS';
-    const criterion = gateData.criterion || 'Unconstrained Diagnostic Direction Gate (negative LST response to NDVI increase without monotone constraints)';
-    const threshold = Number(gateData.threshold ?? 95.0);
-    const value = Number(gateData.value ?? dirCheck.unconstrained_negative_response_pct ?? 95.9);
-    const excludedShare = Number(gateData.excluded_share ?? 4.1);
-    const suppressedShare = Number(gateData.suppressed_share ?? 4.1);
-    const thresholdOrigin = gateData.threshold_origin || 'Pre-registered municipal quality threshold (>= 95.0% unconstrained physical consistency across city grid)';
-
-    let gateText = '';
-    if (gateStatus === 'FAILED') {
-      gateText = 'Quality Gate FAILED: Unconstrained diagnostic direction check did not meet required threshold. Cooling estimates suppressed.';
-    } else if (gateStatus === 'PASSED_WITH_EXCLUSIONS') {
-      gateText = `Unconstrained Diagnostic Direction Gate: ${value}% negative response rate (threshold ≥ ${threshold}%). 4.1% saturated vegetation cells (NDVI ≥ 0.90) excluded from greening intervention domain.`;
-    } else {
-      gateText = `Verified unconstrained diagnostic direction gate: ${value}% negative response rate without monotone constraints.`;
-    }
-
-    return {
-      cv_rmse_c: Number(rmse.toFixed(2)),
-      cv_r2: Number(r2.toFixed(2)),
-      held_out_rmse_c: Number(heldOutRmse.toFixed(2)),
-      ensemble_members: ensembleCount,
-      gate: {
-        passed: isPassed,
-        status: gateStatus,
-        criterion,
-        threshold,
-        value,
-        domain_description: gateData.domain_description || 'Pune municipal 250m spatial grid; intervention domain restricts to greenable cells below target vegetation index (NDVI < 0.65)',
-        excluded_share: excludedShare,
-        suppressed_share: suppressedShare,
-        threshold_origin: thresholdOrigin,
-        computed_at: gateData.computed_at || data.updated_at || '2026-11-05T06:35:57Z',
-        model_version: gateData.model_version || data.version || '1.0.0',
-        text: gateText,
-      },
-      scenes: [
-        { 
-          sensor: 'Landsat 9 TIRS-2 ST_B10', 
-          date: data.dates?.landsat9_overpass ? new Date(data.dates.landsat9_overpass).toISOString().split('T')[0] : '2023-04-22' 
-        },
-        { 
-          sensor: 'Sentinel-2B MSI BOA', 
-          date: data.dates?.sentinel2b_overpass ? new Date(data.dates.sentinel2b_overpass).toISOString().split('T')[0] : '2023-04-24' 
-        },
-        { 
-          sensor: 'Held-Out Validation Scene (Landsat 9)', 
-          date: data.dates?.held_out_scene_date ? new Date(data.dates.held_out_scene_date).toISOString().split('T')[0] : '2024-04-24' 
-        },
-      ],
-      assumptions: Array.isArray(data.assumptions) && data.assumptions.length > 0 ? data.assumptions : [
-        'Surface emissivity calibrated at ε ≈ 0.96 using ASTER GEDv3 broadband climatology.',
-        'Ambient resident population downscaled from 2022 WorldPop projections based on impervious built-up surface footprint density.',
-        'Municipal greening interventions target counterfactual vegetation index NDVI = 0.65 on available greenable land.',
-        'Rooftop solar PV thermal coupling uses assumed parameter α = 0.50 (sensitivity range 0.20 to 0.80).',
-        'Baseline Talegaon grassland reference station surface temperature is 32.1°C.',
-        'Ensemble spread reflects model parameter variance only; systematic observational calibration error is ±0.91°C (spatial-CV RMSE).',
-      ],
-      limitations: Array.isArray(data.limitations) ? data.limitations : MOCK_MODEL_CARD.limitations,
-    };
-  } catch (err) {
-    console.warn('Real model-card fetch failed, falling back to mock card:', err);
-    hasMockFallbackOccurred = true;
-    return { ...MOCK_MODEL_CARD };
+  if (cachedModelCardPromise) {
+    return cachedModelCardPromise;
   }
+
+  cachedModelCardPromise = (async () => {
+    try {
+      const res = await fetch('/api/model-card');
+      if (!res.ok) throw new Error(`API error: ${res.status} ${res.statusText}`);
+      const json = await res.json();
+      const data = json.model_card || json;
+
+      const rmseRaw = data.metrics?.rmse_celsius ?? data.metrics?.rmse ?? null;
+      const r2Raw = data.metrics?.r2_score ?? data.metrics?.r2 ?? null;
+      const heldOutRaw = data.metrics?.held_out_scene_rmse_celsius ?? null;
+      const ensembleCount = Number(data.metrics?.ensemble_members ?? data.ensemble_members ?? 0);
+
+      const gateData = data.gate || {};
+      const dirCheck = data.direction_check || {};
+      const dirPctRaw = gateData.value ?? dirCheck.unconstrained_negative_response_pct ?? null;
+      const thresholdRaw = gateData.threshold ?? dirCheck.threshold_pct ?? null;
+      const gateStatus: 'PASSED' | 'PASSED_WITH_EXCLUSIONS' | 'FAILED' =
+        gateData.status || (dirCheck.passed === false ? 'FAILED' : 'PASSED_WITH_EXCLUSIONS');
+      const isPassed = gateStatus === 'PASSED' || gateStatus === 'PASSED_WITH_EXCLUSIONS';
+      const criterion = gateData.criterion || dirCheck.criterion || 'Unconstrained Diagnostic Direction Gate';
+      const excludedShare = gateData.excluded_share !== undefined ? Number(gateData.excluded_share) : undefined;
+      const suppressedShare = gateData.suppressed_share !== undefined ? Number(gateData.suppressed_share) : undefined;
+      const thresholdOrigin = gateData.threshold_origin || undefined;
+
+      let gateText = '';
+      if (gateStatus === 'FAILED') {
+        gateText = 'Quality Gate FAILED: Unconstrained diagnostic direction check did not meet required threshold. Cooling estimates suppressed.';
+      } else if (gateStatus === 'PASSED_WITH_EXCLUSIONS') {
+        gateText = `Unconstrained Diagnostic Direction Gate: ${dirPctRaw !== null ? `${dirPctRaw}%` : 'N/A'} negative response rate (threshold ≥ ${thresholdRaw ?? 'N/A'}%).${excludedShare !== undefined ? ` ${excludedShare}% saturated vegetation cells excluded.` : ''}`;
+      } else {
+        gateText = `Verified unconstrained diagnostic direction gate: ${dirPctRaw !== null ? `${dirPctRaw}%` : 'N/A'} negative response rate.`;
+      }
+
+      const scenes: Array<{ sensor: string; date: string }> = [];
+      if (data.dates?.landsat9_overpass) {
+        scenes.push({
+          sensor: 'Landsat 9 TIRS-2 ST_B10',
+          date: new Date(data.dates.landsat9_overpass).toISOString().split('T')[0],
+        });
+      }
+      if (data.dates?.sentinel2b_overpass) {
+        scenes.push({
+          sensor: 'Sentinel-2B MSI BOA',
+          date: new Date(data.dates.sentinel2b_overpass).toISOString().split('T')[0],
+        });
+      }
+      if (data.dates?.held_out_scene_date) {
+        scenes.push({
+          sensor: 'Held-Out Validation Scene',
+          date: new Date(data.dates.held_out_scene_date).toISOString().split('T')[0],
+        });
+      }
+
+      return {
+        cv_rmse_c: typeof rmseRaw === 'number' ? Number(rmseRaw.toFixed(2)) : null,
+        cv_r2: typeof r2Raw === 'number' ? Number(r2Raw.toFixed(2)) : null,
+        held_out_rmse_c: typeof heldOutRaw === 'number' ? Number(heldOutRaw.toFixed(2)) : null,
+        ensemble_members: ensembleCount,
+        gate: {
+          passed: isPassed,
+          status: gateStatus,
+          criterion,
+          threshold: typeof thresholdRaw === 'number' ? thresholdRaw : null,
+          value: typeof dirPctRaw === 'number' ? dirPctRaw : null,
+          domain_description: gateData.domain_description,
+          excluded_share: excludedShare,
+          suppressed_share: suppressedShare,
+          threshold_origin: thresholdOrigin,
+          computed_at: gateData.computed_at || data.updated_at,
+          model_version: gateData.model_version || data.version,
+          text: gateText,
+        },
+        scenes,
+        assumptions: Array.isArray(data.assumptions) ? data.assumptions : [],
+        limitations: Array.isArray(data.limitations) ? data.limitations : [],
+      };
+    } catch (err) {
+      cachedModelCardPromise = null;
+      throw new Error(
+        `Unable to load model card (/api/model-card): ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  })();
+
+  return cachedModelCardPromise;
 }
 
 export async function getSolarModelCard(): Promise<SolarModelCard> {
@@ -230,29 +246,36 @@ export async function getSolarModelCard(): Promise<SolarModelCard> {
     return { ...MOCK_SOLAR_MODEL_CARD };
   }
 
-  try {
-    const res = await fetch('/data/priority/solar_model_card.json');
-    if (!res.ok) throw new Error(`Solar model card artifact not found: ${res.statusText}`);
-    const data = await res.json();
+  const res = await fetch('/data/priority/solar_model_card.json');
+  if (!res.ok) throw new Error(`Solar model card artifact not found: ${res.status} ${res.statusText}`);
+  const data = await res.json();
+  const tp = data.temperature_penalty || {};
+  const ci = Array.isArray(tp.gamma_confidence_interval_90) ? tp.gamma_confidence_interval_90 : data.ci_90;
+  const alphaCfg = tp.coupling_factor_alpha || data.alpha_coupling || {};
+  const gamma = tp.gamma_derating_per_celsius ?? tp.penalty_per_celsius_mean ?? data.gamma_empirical_pct_per_c;
+  const datasheetGamma = tp.datasheet_coefficient_per_celsius ?? data.gamma_datasheet_pct_per_c;
 
-    return {
-      gamma_pct_per_c: data.gamma_empirical_pct_per_c ?? -0.533,
-      gamma_ci_low: data.ci_90?.[0] ?? -0.744,
-      gamma_ci_high: data.ci_90?.[1] ?? -0.295,
-      datasheet_gamma_pct_per_c: data.gamma_datasheet_pct_per_c ?? -0.380,
-      alpha: {
-        default: data.alpha_coupling?.default ?? 0.5,
-        min: data.alpha_coupling?.range?.[0] ?? 0.2,
-        max: data.alpha_coupling?.range?.[1] ?? 0.8,
-        status: 'Assumed',
-      },
-      limitations: Array.isArray(data.caveats) ? data.caveats : MOCK_SOLAR_MODEL_CARD.limitations,
-    };
-  } catch (err) {
-    console.warn('Real solar_model_card fetch failed, falling back to mock card:', err);
-    hasMockFallbackOccurred = true;
-    return { ...MOCK_SOLAR_MODEL_CARD };
+  if (typeof gamma !== 'number' || typeof datasheetGamma !== 'number') {
+    throw new Error('Solar model card JSON missing required temperature_penalty coefficients.');
   }
+
+  return {
+    gamma_pct_per_c: gamma,
+    gamma_ci_low: Array.isArray(ci) && typeof ci[0] === 'number' ? ci[0] : gamma,
+    gamma_ci_high: Array.isArray(ci) && typeof ci[1] === 'number' ? ci[1] : gamma,
+    datasheet_gamma_pct_per_c: datasheetGamma,
+    alpha: {
+      default: typeof alphaCfg.default === 'number' ? alphaCfg.default : 0.5,
+      min: Array.isArray(alphaCfg.range) && typeof alphaCfg.range[0] === 'number' ? alphaCfg.range[0] : 0.2,
+      max: Array.isArray(alphaCfg.range) && typeof alphaCfg.range[1] === 'number' ? alphaCfg.range[1] : 0.8,
+      status: 'Assumed',
+    },
+    limitations: Array.isArray(data.limitations)
+      ? data.limitations
+      : Array.isArray(data.caveats)
+      ? data.caveats
+      : [],
+  };
 }
 
 export async function optimize(req: OptimizeRequest): Promise<OptimizeResult> {
@@ -316,9 +339,9 @@ export async function optimize(req: OptimizeRequest): Promise<OptimizeResult> {
 
     throw new Error(real.message || 'Optimization returned non-OK status');
   } catch (err) {
-    console.warn('Real optimize API call failed, falling back to mock optimizer:', err);
-    hasMockFallbackOccurred = true;
-    return runMockOptimizer(req);
+    throw new Error(
+      `Optimization service unavailable: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 }
 
@@ -349,17 +372,20 @@ export async function getWardSummary(): Promise<WardSummary[]> {
     const res = await fetch('/data/priority/ward_summary.json');
     if (!res.ok) throw new Error(`Ward summary artifact error: ${res.statusText}`);
     const items = await res.json();
+    if (!Array.isArray(items)) {
+      throw new Error('Invalid ward_summary.json format');
+    }
 
     return items.map((w: any): WardSummary => ({
       ward: w.ward,
       loss_ha: Number(w.total_loss_area_ha.toFixed(2)),
-      loss_pct_of_baseline_green: w.mean_ndvi_drop ? Number((w.mean_ndvi_drop * 100).toFixed(1)) : 12.5,
-      people_in_loss_cells: w.affected_population || null,
+      loss_pct_of_baseline_green: w.mean_ndvi_drop ? Number((w.mean_ndvi_drop * 100).toFixed(1)) : 0,
+      people_in_loss_cells: w.affected_population ?? null,
     }));
   } catch (err) {
-    console.warn('Real ward summary fetch failed, falling back to mock:', err);
-    hasMockFallbackOccurred = true;
-    return [...MOCK_WARD_SUMMARIES];
+    throw new Error(
+      `Unable to load ward summary: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 }
 
@@ -373,36 +399,91 @@ export async function getSites(kind?: 'garden' | 'hospital' | 'corridor'): Promi
   try {
     const res = await fetch('/api/interventions/candidates');
     if (!res.ok) throw new Error(`Candidates API error: ${res.statusText}`);
-    const candidates = await res.json();
+    const payload = await res.json();
+    const candidates = Array.isArray(payload) ? payload : payload?.candidates;
 
     if (Array.isArray(candidates) && candidates.length > 0) {
-      const sites: Site[] = candidates.map((c: any, idx: number): Site => {
-        let siteKind: 'garden' | 'hospital' | 'corridor' = 'garden';
-        if (c.categoryId === 'PUBLIC_TRANSIT' || c.categoryId === 'ROAD_CORRIDOR') {
-          siteKind = 'corridor';
-        } else if (c.categoryId === 'CRITICAL_FACILITY' || c.categoryId === 'CIVIC_INFRASTRUCTURE') {
-          siteKind = 'hospital';
-        }
+      const sites: Site[] = candidates
+        .map((c: any, idx: number): Site | null => {
+          const coords = c.geometry?.coordinates;
+          const lat =
+            typeof c.coordinates?.lat === 'number'
+              ? c.coordinates.lat
+              : Array.isArray(coords) && coords.length >= 2
+              ? coords[1]
+              : null;
+          const lng =
+            typeof c.coordinates?.lng === 'number'
+              ? c.coordinates.lng
+              : Array.isArray(coords) && coords.length >= 2
+              ? coords[0]
+              : null;
 
-        const coords = c.geometry?.coordinates;
-        const lat = Array.isArray(coords) && coords.length >= 2 ? coords[1] : 18.5204 + (idx * 0.004);
-        const lng = Array.isArray(coords) && coords.length >= 2 ? coords[0] : 73.8567 + (idx * 0.004);
-        const areaHa = c.estimatedFootprintM2 ? Number((c.estimatedFootprintM2 / 10000).toFixed(2)) : 1.5;
+          if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+            return null;
+          }
 
-        return {
-          id: c.id || `SITE-${idx + 1}`,
-          name: c.name || `Civic Opportunity ${idx + 1}`,
-          kind: siteKind,
-          ward: c.wardOrPrabhag || 'Central Pune',
-          lat,
-          lng,
-          area_ha: areaHa,
-          lst_mean: Number((38.5 + (idx % 6) * 1.1).toFixed(1)),
-          population: Math.round((c.score?.componentScores?.heatVulnerability ?? 40) * 150),
-          notes: c.rationaleSummary || c.locationSummary || 'Civic infrastructure facility screened for active cooling interventions.',
-          current_shade_pct: Math.min(65, Math.max(12, Math.round(c.score?.rawScore ?? 25))),
-          heat_burden_rank: idx + 1,
-        };
+          let siteKind: 'garden' | 'hospital' | 'corridor' = 'garden';
+          if (
+            c.categoryId === 'PUBLIC_TRANSIT' ||
+            c.categoryId === 'ROAD_CORRIDOR' ||
+            c.categoryId === 'URBAN_GREENING_CORRIDOR' ||
+            c.categoryId === 'SOLAR_CANOPY_EV_COLOCATION'
+          ) {
+            siteKind = 'corridor';
+          } else if (
+            c.categoryId === 'CRITICAL_FACILITY' ||
+            c.categoryId === 'CIVIC_INFRASTRUCTURE' ||
+            c.categoryId === 'COOL_ROOF_FEASIBILITY' ||
+            c.categoryId === 'INTEGRATED_FACILITY_UPGRADE'
+          ) {
+            siteKind = 'hospital';
+          }
+
+          const areaHa =
+            typeof c.estimatedTargetAreaM2 === 'number' && Number.isFinite(c.estimatedTargetAreaM2)
+              ? Number((c.estimatedTargetAreaM2 / 10000).toFixed(2))
+              : typeof c.estimatedFootprintM2 === 'number' && Number.isFinite(c.estimatedFootprintM2)
+              ? Number((c.estimatedFootprintM2 / 10000).toFixed(2))
+              : null;
+
+          const lstMean =
+            typeof c.thermalContext?.surfaceTemperatureCelsius === 'number' &&
+            Number.isFinite(c.thermalContext.surfaceTemperatureCelsius)
+              ? Number(c.thermalContext.surfaceTemperatureCelsius.toFixed(1))
+              : null;
+
+          return {
+            id: c.id || `SITE-${idx + 1}`,
+            name: c.name || `Civic Opportunity ${idx + 1}`,
+            kind: siteKind,
+            ward: c.wardOrPrabhag || 'Unknown Ward',
+            lat,
+            lng,
+            area_ha: areaHa,
+            lst_mean: lstMean,
+            population:
+              typeof c.population === 'number' && Number.isFinite(c.population)
+                ? Math.round(c.population)
+                : null,
+            notes:
+              c.statusRationale ||
+              c.rationaleSummary ||
+              c.locationSummary ||
+              'Civic infrastructure candidate screened from spatial registry.',
+            current_shade_pct:
+              typeof c.current_shade_pct === 'number' && Number.isFinite(c.current_shade_pct)
+                ? c.current_shade_pct
+                : null,
+            heat_burden_rank: idx + 1,
+          };
+        })
+        .filter((s): s is Site => s !== null);
+
+      // Rank deterministically by observed LST descending when available
+      sites.sort((a, b) => (b.lst_mean ?? -Infinity) - (a.lst_mean ?? -Infinity));
+      sites.forEach((s, i) => {
+        s.heat_burden_rank = i + 1;
       });
 
       if (kind) {
@@ -411,18 +492,139 @@ export async function getSites(kind?: 'garden' | 'hospital' | 'corridor'): Promi
       return sites;
     }
 
-    throw new Error('No candidate sites returned from API');
+    return [];
   } catch (err) {
-    console.warn('Real intervention sites fetch failed, falling back to mock sites:', err);
-    hasMockFallbackOccurred = true;
-    if (!kind) return [...MOCK_SITES];
-    return MOCK_SITES.filter((s) => s.kind === kind);
+    throw new Error(
+      `Unable to load intervention candidate sites: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 }
 
-export async function compareInterventions(siteId: string): Promise<InterventionOption[]> {
-  // Use realistic site options calibrated to PMC cooling guidelines
-  return getMockInterventionsForSite(siteId);
+export async function compareInterventions(
+  siteId: string,
+  siteContext?: Site
+): Promise<InterventionOption[]> {
+  if (FORCE_MOCK) {
+    hasMockFallbackOccurred = true;
+    return getMockInterventionsForSite(siteId);
+  }
+
+  // Resolve site telemetry from argument or cached/fetched candidates/cells (no hardcoded mock numbers)
+  let site = siteContext || null;
+  let candidateDetail: any = null;
+  try {
+    const res = await fetch(`/api/interventions/candidates/${encodeURIComponent(siteId)}`);
+    if (res.ok) {
+      const json = await res.json();
+      candidateDetail = json;
+      const cand = json.candidate;
+      if (!site && cand && typeof cand.coordinates?.lat === 'number' && typeof cand.coordinates?.lng === 'number') {
+        site = {
+          id: cand.id,
+          name: cand.name,
+          kind: cand.categoryId === 'URBAN_GREENING_CORRIDOR' ? 'corridor' : cand.categoryId === 'GREEN_SPACE_ENHANCEMENT' ? 'garden' : 'hospital',
+          ward: cand.wardOrPrabhag || 'Unknown Ward',
+          lat: cand.coordinates.lat,
+          lng: cand.coordinates.lng,
+          area_ha: cand.estimatedTargetAreaM2 ? Number((cand.estimatedTargetAreaM2 / 10000).toFixed(2)) : null,
+          lst_mean: cand.thermalContext?.surfaceTemperatureCelsius ?? null,
+          population: null,
+          notes: cand.statusRationale || cand.locationSummary || '',
+          current_shade_pct: null,
+          heat_burden_rank: 1,
+        };
+      }
+    }
+  } catch {
+    // Proceed with siteContext if candidate endpoint unavailable
+  }
+
+  // Match nearest 250m grid cell within ~250m for modelled greening counterfactual range (never invent values if suppressed/absent)
+  let matchedCell: Cell | null = null;
+  if (site) {
+    try {
+      const cells = await getCells();
+      let bestDistSq = Infinity;
+      for (const cell of cells) {
+        const dLng = cell.centroid[0] - site.lng;
+        const dLat = cell.centroid[1] - site.lat;
+        const dSq = dLng * dLng + dLat * dLat;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          matchedCell = cell;
+        }
+      }
+      // ~0.0035 deg (~350m) cutoff
+      if (bestDistSq > 0.0035 * 0.0035) {
+        matchedCell = null;
+      }
+    } catch {
+      matchedCell = null;
+    }
+  }
+
+  const greenMean = matchedCell?.cooling_mean ?? null;
+  const greenP10 = matchedCell?.cooling_p10 ?? null;
+  const greenP90 = matchedCell?.cooling_p90 ?? null;
+  const ndviVal = candidateDetail?.candidate?.vegetationContext?.ndvi30m ?? matchedCell?.ndvi ?? null;
+  const lstVal = site?.lst_mean ?? matchedCell?.lst_mean ?? null;
+  const substationDist = candidateDetail?.candidate?.infrastructureContext?.nearestSubstationDistanceM;
+
+  const isGreeningRecommended = site?.kind === 'garden' || (ndviVal !== null && ndviVal < 0.25);
+  const isSolarRecommended = !isGreeningRecommended && typeof substationDist === 'number' && substationDist <= 500;
+  const isCoolRoofRecommended = !isGreeningRecommended && !isSolarRecommended;
+
+  return [
+    {
+      id: `${siteId}-GREENING`,
+      name: 'Urban Canopy & Permeable Vegetative Greening',
+      type: 'greening',
+      cost_inr_lakh: null,
+      cost_status: 'Unavailable',
+      cooling_mean: greenMean,
+      cooling_p10: greenP10,
+      cooling_p90: greenP90,
+      feasibility_note: matchedCell
+        ? `Matched to 250m grid cell ${matchedCell.id} (greenable area ${matchedCell.greenable_ha} ha${ndviVal !== null ? `, NDVI ${ndviVal.toFixed(2)}` : ''}). Site-level capital cost requires municipal BoQ survey.`
+        : 'Requires municipal right-of-way/soil audit and utility trench clearance. Site-level cost telemetry not available.',
+      is_recommended: isGreeningRecommended,
+      recommendation_reason: isGreeningRecommended
+        ? `Site shows low baseline vegetation${ndviVal !== null ? ` (NDVI ${ndviVal.toFixed(2)})` : ''}${lstVal !== null ? ` with ${lstVal}°C LST` : ''}; permeable vegetative greening aligns with site profile.`
+        : 'Viable where unpaved setback or open soil area is available; check utility clearances.',
+    },
+    {
+      id: `${siteId}-COOL-ROOF`,
+      name: 'High-Albedo Reflective Cool Roof Envelope',
+      type: 'cool_roof',
+      cost_inr_lakh: null,
+      cost_status: 'Unavailable',
+      cooling_mean: null,
+      cooling_p10: null,
+      cooling_p90: null,
+      feasibility_note: `Evaluated for structural roof envelope${site?.area_ha !== null && site?.area_ha !== undefined ? ` (~${Math.round(site.area_ha * 10000).toLocaleString()} m² footprint)` : ''}. Capital cost and outdoor 250m LST cooling are not modelled in this dataset.`,
+      is_recommended: isCoolRoofRecommended,
+      recommendation_reason: isCoolRoofRecommended
+        ? 'Primary built-structure adaptation when vegetative land is constrained and substation interconnection is distant.'
+        : 'Indoor thermal gain reduction only; does not supply ground-level pedestrian shade.',
+    },
+    {
+      id: `${siteId}-SOLAR-SHADE`,
+      name: 'Solar-PV Integrated Shading Canopy',
+      type: 'shade',
+      cost_inr_lakh: null,
+      cost_status: 'Unavailable',
+      cooling_mean: null,
+      cooling_p10: null,
+      cooling_p90: null,
+      feasibility_note: typeof substationDist === 'number'
+        ? `Nearest mapped substation node is ${Math.round(substationDist)}m away (headroom unverified). Capital cost and ambient °C reduction are not available without structural engineering BoQ.`
+        : 'Requires structural foundation and MSEDCL interconnection check. Cost and ambient cooling effect are not available.',
+      is_recommended: isSolarRecommended,
+      recommendation_reason: isSolarRecommended
+        ? `Mapped electrical node within ${Math.round(substationDist)}m supports canopy PV feasibility verification.`
+        : 'Evaluate via Solar & Shadow Simulator for irradiance and shading geometry.',
+    },
+  ];
 }
 
 export function getDossierUrl(id: string): string {
@@ -472,7 +674,7 @@ export async function askCopilot(
   const cell = context?.selectedCell;
 
   if (cell) {
-    return `The AI service is temporarily unavailable. Here is the static scenario summary: Zone ${cell.id} (${cell.ward}): Measured radiometric surface temperature is ${cell.lst_mean}°C with a heat excess of +${cell.heat_excess_celsius}°C above the rural baseline. Greening the ${cell.greenable_ha} ha available unbuilt ground is modelled to achieve an expected cooling effect of ${cell.cooling_mean !== null ? `+${cell.cooling_mean}°C` : 'Not available'} (model variance P10: ${cell.cooling_p10 ?? 'N/A'}°C to P90: ${cell.cooling_p90 ?? 'N/A'}°C; Spatial-CV RMSE ±0.91°C).`;
+    return `The AI service is temporarily unavailable. Here is the static scenario summary: Zone ${cell.id} (${cell.ward}): Measured radiometric surface temperature is ${cell.lst_mean}°C with a heat excess of +${cell.heat_excess_celsius}°C above the rural baseline. Greening the ${cell.greenable_ha} ha available unbuilt ground is modelled to achieve an expected cooling effect of ${cell.cooling_mean !== null ? `+${cell.cooling_mean}°C` : 'Not available'} (model variance P10: ${cell.cooling_p10 ?? 'N/A'}°C to P90: ${cell.cooling_p90 ?? 'N/A'}°C; synthetic prototype model — experimental validation pending).`;
   }
 
   if (totals) {

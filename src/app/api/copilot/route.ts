@@ -1,9 +1,9 @@
 import { NextRequest } from "next/server";
-import { getSessionUser, requireAuthUser } from "@/server/auth/session";
+import { requireAuthUser } from "@/server/auth/session";
 import { successResponse, errorResponse, handleRouteError } from "@/server/utils/response";
 import {
   generateCopilotResponse,
-  buildStaticScenarioSummary,
+  generateLocalCopilotResponse,
   isAIConfigured,
   getAIModel,
   sanitizeErrorMessage,
@@ -38,8 +38,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    // Optional planner authentication: guests and planners can both query Copilot
-    await getSessionUser(req).catch(() => null);
+    await requireAuthUser(req);
 
     // Apply per-IP rate limit
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "127.0.0.1";
@@ -55,7 +54,7 @@ export async function POST(req: NextRequest) {
       return errorResponse("Invalid JSON payload", "BAD_REQUEST", 400);
     }
 
-    const { message, context, history } = body as {
+    const { message, context, history, fallbackToLocal } = body as {
       message?: string;
       context?: CopilotChatContext;
       history?: CopilotChatMessage[];
@@ -68,14 +67,22 @@ export async function POST(req: NextRequest) {
 
     // If NuGen API key is missing on the server
     if (!isAIConfigured()) {
-      const staticSummary = buildStaticScenarioSummary(context);
       console.error("[Copilot Error] NUGEN_API_KEY environment variable is not configured or empty.");
-      return successResponse({
-        reply: `The AI service is temporarily unavailable. Here is the static scenario summary: ${staticSummary}`,
-        degraded: true,
-        error: "LLM_UNAUTHORIZED",
-        engineSource: "static_fallback",
-      });
+      if (fallbackToLocal === true) {
+        const localRes = generateLocalCopilotResponse(message.trim(), context, history);
+        return successResponse({
+          ...localRes,
+          modelUsed: "local-gis-rules-engine",
+          engineSource: "local_gis_engine",
+          cloudUnavailable: true,
+          cloudError: "NuGen API key is not configured on the server.",
+        });
+      }
+      return errorResponse(
+        "AI Copilot cloud key is not configured on the server.",
+        "KEY_NOT_CONFIGURED",
+        503
+      );
     }
 
     // Default route is ALWAYS NuGen AI
@@ -115,15 +122,18 @@ export async function POST(req: NextRequest) {
         `[Copilot LLM Failure] Status: ${statusCode}, Endpoint: ${endpoint}, Model: ${model}, Response: ${sanitizedErr}`
       );
 
-      const staticSummary = buildStaticScenarioSummary(context);
-      return successResponse({
-        reply: `The AI service is temporarily unavailable. Here is the static scenario summary: ${staticSummary}`,
-        degraded: true,
-        error: errorType,
-        engineSource: "static_fallback",
-        cloudUnavailable: true,
-        cloudError: sanitizedErr,
-      });
+      if (fallbackToLocal === true) {
+        const localRes = generateLocalCopilotResponse(message.trim(), context, history);
+        return successResponse({
+          ...localRes,
+          modelUsed: "local-gis-rules-engine",
+          engineSource: "local_gis_engine",
+          cloudUnavailable: true,
+          cloudError: sanitizedErr,
+        });
+      }
+
+      return errorResponse(sanitizedErr, errorType, statusCode);
     }
   } catch (err: unknown) {
     if (err instanceof AIAdvisorError) {

@@ -33,7 +33,7 @@ import {
 export const InfrastructurePage: React.FC = () => {
   const [sites, setSites] = useState<Site[]>([]);
   const [cells, setCells] = useState<Cell[]>([]);
-  const [selectedSiteId, setSelectedSiteId] = useState<string>('SITE-01');
+  const [selectedSiteId, setSelectedSiteId] = useState<string>('');
   const [siteOptions, setSiteOptions] = useState<InterventionOption[]>([]);
   const [selectedType, setSelectedType] = useState<string>('all');
   const [selectedWard, setSelectedWard] = useState<string>('');
@@ -65,20 +65,23 @@ export const InfrastructurePage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!selectedSiteId) return;
+    if (!selectedSiteId || sites.length === 0) return;
+    let cancelled = false;
     async function loadOptions() {
       setLoadingOptions(true);
       try {
-        const opts = await compareInterventions(selectedSiteId);
-        setSiteOptions(opts);
+        const targetSite = sites.find((s) => s.id === selectedSiteId);
+        const opts = await compareInterventions(selectedSiteId, targetSite);
+        if (!cancelled) setSiteOptions(opts);
       } catch (err: any) {
         console.error(err);
       } finally {
-        setLoadingOptions(false);
+        if (!cancelled) setLoadingOptions(false);
       }
     }
     loadOptions();
-  }, [selectedSiteId]);
+    return () => { cancelled = true; };
+  }, [selectedSiteId, sites]);
 
   if (loading) {
     return (
@@ -227,17 +230,17 @@ export const InfrastructurePage: React.FC = () => {
                           </span>
                         </div>
                         <span className="text-[11px] text-slate-500">
-                          {site.ward} · {site.area_ha} ha footprint
+                          {site.ward} · {site.area_ha !== null ? `${site.area_ha} ha footprint` : 'Area N/A'}
                         </span>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
                       <span className="text-sm font-bold font-mono text-[#D64530] tabular-nums block">
-                        {site.lst_mean} °C
+                        {site.lst_mean !== null ? `${site.lst_mean} °C` : 'N/A'}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        {site.current_shade_pct}% shade cover
+                        {site.current_shade_pct !== null ? `${site.current_shade_pct}% shade cover` : 'Shade N/A'}
                       </span>
                     </div>
                   </button>
@@ -272,21 +275,21 @@ export const InfrastructurePage: React.FC = () => {
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-500 block text-[11px]">Peak Surface Temp</span>
                   <span className="text-lg font-bold font-mono text-[#D64530] tabular-nums">
-                    {activeSite.lst_mean} °C
+                    {activeSite.lst_mean !== null ? `${activeSite.lst_mean} °C` : 'Not available'}
                   </span>
                   <span className="text-[10px] text-slate-400 block">Pre-monsoon skin temp</span>
                 </div>
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-500 block text-[11px]">Pedestrian Volume</span>
                   <span className="text-lg font-bold font-mono text-slate-800 tabular-nums">
-                    {activeSite.population.toLocaleString()}
+                    {activeSite.population !== null ? activeSite.population.toLocaleString('en-IN') : 'Not available'}
                   </span>
                   <span className="text-[10px] text-slate-400 block">Electoral &amp; transit count</span>
                 </div>
                 <div className="p-2.5 bg-slate-50 rounded-lg">
                   <span className="text-slate-500 block text-[11px]">Existing Shade</span>
                   <span className="text-lg font-bold font-mono text-emerald-800 tabular-nums">
-                    {activeSite.current_shade_pct}%
+                    {activeSite.current_shade_pct !== null ? `${activeSite.current_shade_pct}%` : 'Not available'}
                   </span>
                   <span className="text-[10px] text-slate-400 block">Tree &amp; built shade</span>
                 </div>
@@ -375,10 +378,10 @@ export const InfrastructurePage: React.FC = () => {
                           {opt.name}
                         </span>
                         <span className="text-[11px] font-mono font-semibold text-sky-900 block">
-                          -{opt.cooling_mean}°C cooling
+                          {opt.cooling_mean !== null ? `-${opt.cooling_mean}°C cooling` : 'Cooling not available'}
                         </span>
                         <span className="text-[10px] text-slate-500 block">
-                          ₹{opt.cost_inr_lakh} Lakh (Assumed)
+                          {opt.cost_inr_lakh !== null ? `₹${opt.cost_inr_lakh} Lakh (${opt.cost_status})` : 'Cost not available'}
                         </span>
                       </div>
                     ))}

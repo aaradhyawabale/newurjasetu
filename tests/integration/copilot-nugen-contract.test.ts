@@ -23,30 +23,24 @@ describe("NuGen Copilot API Contract Tests", () => {
   });
 
   describe("GET /api/copilot/health Contract", () => {
-    it("returns conforming diagnostic payload with all expected keys", async () => {
-      const req = new NextRequest("http://localhost:3000/api/copilot/health");
-      const res = await healthGET(req);
+    it("returns sanitized non-leaking health check payload without internal DNS or key details", async () => {
+      const res = await healthGET();
       expect(res.status).toBe(200);
 
       const json = await res.json();
-      expect(json).toHaveProperty("success", true);
-      expect(json).toHaveProperty("data");
+      expect(json).toHaveProperty("ok");
+      expect(typeof json.ok).toBe("boolean");
 
-      const data = json.data;
-      expect(data).toHaveProperty("status");
-      expect(typeof data.status).toBe("string");
-      expect(data).toHaveProperty("timestamp");
-      expect(data).toHaveProperty("configuredModel");
-      expect(data).toHaveProperty("dns");
-      expect(data.dns).toHaveProperty("resolved");
-      expect(data).toHaveProperty("https");
-      expect(data.https).toHaveProperty("reachable");
-      expect(data).toHaveProperty("auth");
-      expect(data.auth).toHaveProperty("keyPresent");
-      expect(data).toHaveProperty("model");
-      expect(data).toHaveProperty("generation");
-      expect(data).toHaveProperty("notes");
-      expect(Array.isArray(data.notes)).toBe(true);
+      if (json.ok) {
+        expect(typeof json.latencyMs).toBe("number");
+      } else {
+        expect(json).toHaveProperty("status");
+        expect(json).toHaveProperty("errorType");
+        expect(json).toHaveProperty("hint");
+      }
+
+      expect(json).not.toHaveProperty("dns");
+      expect(json).not.toHaveProperty("keyMasked");
     });
   });
 

@@ -83,7 +83,7 @@ Centroid: [${cell.centroid[0]}, ${cell.centroid[1]}]
 IMPORTANT DISCLAIMER:
 Surface temperature reflects radiant skin temperature and is not air temperature.
 Cooling and solar figures are modelled estimates shown as ranges, never promises.
-Built for Indradhanu - PCCOE International Grand Challenge 2026 (SDG 13).
+UrjaSetu Urban Heat & Climate Action Prototype
 `;
       const blob = new Blob([content], { type: 'text/markdown;charset=utf-8;' });
       const link = document.createElement('a');
@@ -225,7 +225,7 @@ Built for Indradhanu - PCCOE International Grand Challenge 2026 (SDG 13).
                     ? `-${cell.cooling_p90.toFixed(1)} °C to -${cell.cooling_p10.toFixed(1)} °C`
                     : 'Not available'}
                 </span>{' '}
-                (P10–P90 ensemble spread; Spatial-CV RMSE: ±{modelCard?.cv_rmse_c ?? 0.91}°C).
+                (P10–P90 ensemble spread; Spatial-CV RMSE: {modelCard?.cv_rmse_c !== null && modelCard?.cv_rmse_c !== undefined ? `±${modelCard.cv_rmse_c}°C` : 'Not available'}).
               </p>
             </div>
 
@@ -362,7 +362,7 @@ Built for Indradhanu - PCCOE International Grand Challenge 2026 (SDG 13).
             addItem({
               id: cell.id,
               title: `#${rank || '•'} ${cell.ward} - ${cell.locality || cell.ward}`,
-              subtitle: `${cell.id} · ${cell.greenable_ha} ha · Surface temp ${cell.lst_mean}°C · Cooling ${cell.cooling_mean ? `-${cell.cooling_mean}°C` : 'N/A'}`,
+              subtitle: `${cell.id} · ${cell.greenable_ha} ha · Surface temp ${cell.lst_mean}°C · Cooling ${cell.cooling_mean !== null ? `-${cell.cooling_mean}°C` : 'N/A'}`,
               section: 'zones',
               metadata: {
                 ward: cell.ward,
@@ -390,7 +390,7 @@ Built for Indradhanu - PCCOE International Grand Challenge 2026 (SDG 13).
               icon={<FileDown className="w-4 h-4" />}
               className="bg-white text-xs"
             >
-              Download Dossier (.md)
+              Download Dossier (.pdf)
             </Button>
           </div>
           <Button

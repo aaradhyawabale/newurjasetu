@@ -100,7 +100,7 @@ export const PortfolioSummary: React.FC<PortfolioSummaryProps> = ({
             <div className="text-[10px] text-slate-600 mt-0.5 flex items-center gap-1">
               <span>Model CV RMSE:</span>
               <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                ±{modelCard?.cv_rmse_c ?? 0.91}°C
+                {modelCard?.cv_rmse_c != null ? `±${modelCard.cv_rmse_c}°C` : 'Not available'}
               </span>
             </div>
           </div>

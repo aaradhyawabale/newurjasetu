@@ -34,7 +34,7 @@ import { isDemoMode } from "@/api/client";
 
 interface ExtendedChatMessage extends CopilotChatMessage {
   modelUsed?: string;
-  engineSource?: "nugen_cloud" | "local_gis_engine";
+  engineSource?: "nugen_cloud" | "local_gis_engine" | "static_fallback";
   cloudUnavailable?: boolean;
   cloudError?: string;
   statutoryStatus?: string;
@@ -255,6 +255,20 @@ export const CopilotDrawer: React.FC<CopilotDrawerProps> = ({
 
       const data = await res.json();
       if (!res.ok) {
+        if (res.status === 401) {
+          setMessages([
+            ...newMessages,
+            {
+              role: "assistant",
+              content:
+                "Planner sign-in is required to run AI Copilot requests against the backend. Please sign in on the Login page, or review the deterministic GIS numbers in the main workspace while browsing anonymously.",
+              engineSource: "static_fallback",
+              cloudUnavailable: true,
+              cloudError: "Authentication required (401)",
+            },
+          ]);
+          return;
+        }
         const errMsg =
           data.message ||
           data.error?.message ||

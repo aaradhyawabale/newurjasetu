@@ -124,9 +124,17 @@ describe("Copilot API Integration & Security", () => {
     }
   });
 
-  it("GET /api/copilot?diagnostic=true returns structured diagnostic report", async () => {
-    const req = new NextRequest("http://localhost:3000/api/copilot?diagnostic=true");
-    const res = await GET(req);
+  it("GET /api/copilot?diagnostic=true rejects unauthenticated requests with 401 and allows authenticated planners", async () => {
+    const unauthReq = new NextRequest("http://localhost:3000/api/copilot?diagnostic=true");
+    const unauthRes = await GET(unauthReq);
+    expect(unauthRes.status).toBe(401);
+
+    const authReq = new NextRequest("http://localhost:3000/api/copilot?diagnostic=true", {
+      headers: {
+        cookie: `urjasetu_session=${userToken}`,
+      },
+    });
+    const res = await GET(authReq);
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json.status).toBeDefined();
@@ -134,15 +142,24 @@ describe("Copilot API Integration & Security", () => {
     expect(typeof json.https).toBe("object");
     expect(typeof json.auth).toBe("object");
     expect(typeof json.generation).toBe("object");
+    expect(json.dns).not.toHaveProperty("addresses");
+    expect(json.auth).not.toHaveProperty("keyMasked");
   });
 
-  it("GET /api/copilot/health endpoint returns structured diagnostic report", async () => {
+  it("GET /api/copilot/health returns sanitized non-leaking health check payload", async () => {
     const { GET: healthGET } = await import("@/app/api/copilot/health/route");
-    const req = new NextRequest("http://localhost:3000/api/copilot/health");
-    const res = await healthGET(req);
+    const res = await healthGET();
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.status).toBeDefined();
-    expect(json.configuredModel).toBeDefined();
+    expect(typeof json.ok).toBe("boolean");
+    if (json.ok) {
+      expect(typeof json.latencyMs).toBe("number");
+    } else {
+      expect(json.status).toBeDefined();
+      expect(typeof json.errorType).toBe("string");
+      expect(typeof json.hint).toBe("string");
+    }
+    expect(json).not.toHaveProperty("dns");
+    expect(json).not.toHaveProperty("keyMasked");
   });
 });

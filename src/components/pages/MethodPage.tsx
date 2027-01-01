@@ -183,16 +183,15 @@ export const MethodPage: React.FC = () => {
                     Quality Gate: {modelCard.gate.status === 'PASSED_WITH_EXCLUSIONS' ? 'PASSED (WITH EXCLUSIONS)' : (modelCard.gate.passed ? 'PASSED' : 'FAILED')}
                   </span>
                   <span className="text-[10px] px-2 py-0.5 rounded-full font-mono font-bold bg-white/80 border border-current">
-                    Threshold: &ge; {modelCard.gate.threshold ?? 95.0}% (Pre-registered)
+                    Threshold: &ge; {modelCard.gate.threshold ?? 'N/A'}% (Pre-registered)
                   </span>
                 </div>
                 <p className="text-xs text-slate-700 leading-relaxed max-w-2xl">
                   {modelCard.gate.text}
                 </p>
                 <div className="text-[11px] text-slate-500 flex flex-wrap gap-x-4 gap-y-1 pt-0.5">
-                  <span><strong>Criterion:</strong> Unconstrained Diagnostic Direction Gate (&part;LST/&part;NDVI &le; 0)</span>
-                  <span><strong>Measured:</strong> {modelCard.gate.value ?? 95.9}% (7,963 / 8,302 cells)</span>
-                  <span><strong>Intervention Domain:</strong> 100.0% pass (NDVI &lt; 0.65)</span>
+                  <span><strong>Criterion:</strong> {modelCard.gate.criterion}</span>
+                  <span><strong>Measured:</strong> {modelCard.gate.value !== null ? `${modelCard.gate.value}%` : 'Not available'}</span>
                 </div>
               </div>
             </div>
@@ -205,17 +204,17 @@ export const MethodPage: React.FC = () => {
             <span className="text-[11px] text-slate-500 block">Cross-Validation RMSE</span>
             <div className="flex items-baseline gap-1 mt-1">
               <span className="text-2xl font-bold font-mono text-[#14212B] tabular-nums">
-                ±{modelCard.cv_rmse_c.toFixed(2)} °C
+                {modelCard.cv_rmse_c !== null ? `±${modelCard.cv_rmse_c.toFixed(2)} °C` : 'Not available'}
               </span>
             </div>
-            <span className="text-[10px] text-slate-400 block mt-0.5">Threshold: &le; 1.25 °C (5-fold, 2 km blocks)</span>
+            <span className="text-[10px] text-slate-400 block mt-0.5">5-fold, 2 km spatial blocks</span>
           </div>
 
           <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
             <span className="text-[11px] text-slate-500 block">Held-Out Test RMSE</span>
             <div className="flex items-baseline gap-1 mt-1">
               <span className="text-2xl font-bold font-mono text-[#14212B] tabular-nums">
-                ±{modelCard.held_out_rmse_c.toFixed(2)} °C
+                {modelCard.held_out_rmse_c !== null ? `±${modelCard.held_out_rmse_c.toFixed(2)} °C` : 'Not available'}
               </span>
             </div>
             <span className="text-[10px] text-slate-400 block mt-0.5">Separate held-out scene</span>
@@ -225,7 +224,7 @@ export const MethodPage: React.FC = () => {
             <span className="text-[11px] text-slate-500 block">Coefficient of Determination (R²)</span>
             <div className="flex items-baseline gap-1 mt-1">
               <span className="text-2xl font-bold font-mono text-emerald-800 tabular-nums">
-                {modelCard.cv_r2.toFixed(2)}
+                {modelCard.cv_r2 !== null ? modelCard.cv_r2.toFixed(2) : 'Not available'}
               </span>
             </div>
             <span className="text-[10px] text-slate-400 block mt-0.5">5-fold spatial cross-val</span>
